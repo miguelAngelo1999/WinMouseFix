@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <assemblyIdentity version="1.0.0.0" name="MmfWinBridge" type="win32"/>
+
+  <!-- Per-Monitor-v2 DPI awareness declared in the embedded Win32 manifest. The OS
+       reads this at process creation, before any managed code runs, so it cannot
+       fail silently the way a runtime SetProcessDpiAwarenessContext call can (that
+       call returned UNAWARE on the Parallels VM, leaving the host DPI-virtualized
+       while the hosted WebView2 rendered in physical pixels -> real mouse clicks
+       on the Settings content missed every control). dpiAware=true/PM is the
+       pre-Win10 fallback; dpiAwareness PerMonitorV2 is honored on Win10 1703+. -->
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/PM</dpiAware>
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2,PerMonitor</dpiAwareness>
+    </windowsSettings>
+  </application>
+
+  <!-- Request the common-controls v6 assembly so EnableVisualStyles themes render. -->
+  <dependency>
+    <dependentAssembly>
+      <assemblyIdentity
+        type="win32"
+        name="Microsoft.Windows.Common-Controls"
+        version="6.0.0.0"
+        processorArchitecture="*"
+        publicKeyToken="6595b64144ccf1df"
+        language="*"/>
+    </dependentAssembly>
+  </dependency>
+</assembly>

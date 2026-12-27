@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WinMouseFix</title>
+<style>
+  :root{
+    --bg:#0b0d12; --card:#151922; --card2:#1b2029;
+    --text:#e8ecf3; --muted:#9aa4b2; --accent:#5b8cff; --accent2:#7aa2ff;
+    --border:#242b36; --good:#3fb950;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+    background:radial-gradient(1200px 600px at 50% -10%,#161c28 0%,var(--bg) 60%);
+    color:var(--text); line-height:1.55; -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+  }
+  .wrap{max-width:860px;margin:0 auto;padding:64px 24px 96px}
+  header{text-align:center;margin-bottom:48px}
+  .logo{
+    width:92px;height:92px;border-radius:22px;margin:0 auto 20px;
+    background:linear-gradient(160deg,#2a3446,#0f1420);
+    border:1px solid var(--border);
+    display:flex;align-items:center;justify-content:center;font-size:48px;
+    box-shadow:0 20px 60px -20px rgba(91,140,255,.5);
+  }
+  h1{font-size:40px;font-weight:700;letter-spacing:-.02em}
+  .tag{color:var(--muted);font-size:18px;margin-top:10px;max-width:640px;margin-left:auto;margin-right:auto}
+  .badge{
+    display:inline-block;margin-top:16px;padding:5px 14px;border-radius:999px;
+    background:var(--card2);border:1px solid var(--border);color:var(--muted);
+    font-size:13px;
+  }
+  .badge b{color:var(--good)}
+  .cta-row{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:30px}
+  .cta{
+    display:inline-flex;align-items:center;gap:10px;
+    background:linear-gradient(180deg,var(--accent2),var(--accent));
+    color:#fff;text-decoration:none;font-weight:600;font-size:17px;
+    padding:15px 30px;border-radius:14px;
+    box-shadow:0 12px 30px -8px rgba(91,140,255,.6);
+    transition:transform .15s ease, box-shadow .15s ease;
+  }
+  .cta:hover{transform:translateY(-2px);box-shadow:0 16px 40px -8px rgba(91,140,255,.7)}
+  .cta-sec{
+    display:inline-flex;align-items:center;gap:8px;
+    background:var(--card2);border:1px solid var(--border);color:var(--text);
+    text-decoration:none;font-weight:600;font-size:15px;padding:15px 22px;border-radius:14px;
+    transition:border-color .15s ease;
+  }
+  .cta-sec:hover{border-color:var(--accent)}
+  .meta{margin-top:14px;color:var(--muted);font-size:13px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:52px}
+  @media(max-width:640px){.grid{grid-template-columns:1fr}}
+  .feature{
+    background:var(--card);border:1px solid var(--border);border-radius:16px;padding:22px;
+  }
+  .feature h3{font-size:16px;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+  .feature p{color:var(--muted);font-size:14px}
+  .ico{font-size:20px}
+  .section{margin-top:52px}
+  .section h2{font-size:22px;margin-bottom:18px}
+  .steps{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:8px}
+  .step{display:flex;gap:16px;padding:16px;border-bottom:1px solid var(--border)}
+  .step:last-child{border-bottom:none}
+  .num{
+    flex:none;width:28px;height:28px;border-radius:50%;
+    background:var(--accent);color:#fff;font-weight:700;font-size:14px;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .step .body{font-size:14.5px}
+  .step .body b{color:var(--text)}
+  .step .body code{
+    background:var(--card2);border:1px solid var(--border);border-radius:6px;
+    padding:2px 7px;font-size:13px;font-family:"SF Mono",ui-monospace,Consolas,monospace;
+    color:var(--accent2);
+  }
+  .note{
+    margin-top:20px;background:rgba(91,140,255,.08);border:1px solid rgba(91,140,255,.25);
+    border-radius:12px;padding:16px 18px;font-size:13.5px;color:var(--muted);
+  }
+  .note b{color:var(--text)}
+  .note a, footer a{color:var(--accent2);text-decoration:none}
+  .note a:hover, footer a:hover{text-decoration:underline}
+  footer{margin-top:64px;text-align:center;color:var(--muted);font-size:13px;line-height:1.8}
+  .hashrow{
+    margin-top:8px;font-family:"SF Mono",ui-monospace,Consolas,monospace;
+    font-size:11px;color:#5b6470;word-break:break-all;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">🖱️</div>
+    <h1>WinMouseFix</h1>
+    <p class="tag">Mac-style smooth scrolling, elastic rubber-banding, momentum arrest, and Logitech HID++ button gestures for Windows 11 — completely driverless.</p>
+    <div class="badge"><b>v1.0.0</b> &nbsp;·&nbsp; Windows 11 (x64 &amp; ARM64) &nbsp;·&nbsp; Zero-Driver Synthetic Touchpad</div>
+    <div class="cta-row">
+      <a class="cta" href="./WinMouseFix-1.0.0-Windows-Setup.exe" download="WinMouseFix-1.0.0-Windows-Setup.exe">
+        ⬇︎ Download for Windows
+      </a>
+      <a class="cta-sec" href="https://github.com/miguelAngelo1999/WinMouseFix" target="_blank" rel="noopener">
+        GitHub Source
+      </a>
+    </div>
+    <div class="meta">Windows 11 24H2+ / 25H2+ · 2.7 MB · Inno Setup Installer · Built-in Auto-Updater</div>
+  </header>
+
+  <div class="grid">
+    <div class="feature">
+      <h3><span class="ico">🌀</span> Trackpad-Grade Scrolling &amp; Rubber-Band</h3>
+      <p>Streams 120 Hz Precision Touchpad pan gestures natively via Windows 11's driverless Synthetic Touchpad API — complete with elastic overscroll bounce and smooth inertia.</p>
+    </div>
+    <div class="feature">
+      <h3><span class="ico">🛑</span> Smart Momentum Arrest</h3>
+      <p>Catch your free-spin wheel or reverse direction to stop inertia instantly, with File Explorer overflow protection so fast scrolling stays smooth and never jumps to the top.</p>
+    </div>
+    <div class="feature">
+      <h3><span class="ico">✋</span> Logitech HID++ &amp; Button Gestures</h3>
+      <p>Remap side, thumb, and tilt buttons to 4-Way Desktop/Mission Control drags, Window Exposé, Volume &amp; Brightness wheels, and custom shortcuts.</p>
+    </div>
+    <div class="feature">
+      <h3><span class="ico">🔄</span> Built-In Auto-Updater</h3>
+      <p>Checks for Stable or Beta updates automatically with SHA-256 verification and one-click install right from Settings ▸ General.</p>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>Install in three steps</h2>
+    <div class="steps">
+      <div class="step">
+        <div class="num">1</div>
+        <div class="body">Run <b>WinMouseFix-1.0.0-Windows-Setup.exe</b>.<br>
+        <span style="color:var(--muted)">If Windows SmartScreen appears, click <code>More info</code> → <code>Run anyway</code>.</span></div>
+      </div>
+      <div class="step">
+        <div class="num">2</div>
+        <div class="body">Complete the installer — no kernel driver or Test Signing required on Windows 11 24H2+.</div>
+      </div>
+      <div class="step">
+        <div class="num">3</div>
+        <div class="body">Open <b>WinMouseFix</b> from the system tray to customize Scroll Speed, Smoothness, Button Remaps, and Per-App Overrides.</div>
+      </div>
+    </div>
+
+    <div class="note">
+      <b>Credits &amp; Inspiration:</b> WinMouseFix is inspired by <a href="https://macmousefix.com/" target="_blank" rel="noopener">Mac Mouse Fix</a> by <a href="https://github.com/noah-nuebling/mac-mouse-fix" target="_blank" rel="noopener">Noah Nuebling</a>. Free and open-source under the MMF License attribution terms.<br>
+      <b>Auto-Updater Feeds:</b> Stable <code>https://win-mouse-fix.lux.here.now/appcast.json</code> · Beta <code>https://win-mouse-fix.lux.here.now/appcast-beta.json</code>
+    </div>
+  </div>
+
+  <footer>
+    <div>WinMouseFix v1.0.0 · <a href="https://github.com/miguelAngelo1999/WinMouseFix" target="_blank" rel="noopener">GitHub</a> · Inspired by <a href="https://github.com/noah-nuebling/mac-mouse-fix" target="_blank" rel="noopener">Mac Mouse Fix by Noah Nuebling</a></div>
+    <div class="hashrow">SHA-256: fbd98281420aa1476b21639f3a40f8c0de3ae33a11e65128251f9ab43a013ed3</div>
+  </footer>
+</div>
+</body>
+</html>

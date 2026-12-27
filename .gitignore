@@ -1,0 +1,27 @@
+# Build outputs & binaries
+*.exe
+*.pdb
+*.obj
+*.o
+*.lib
+*.exp
+*.log
+*.log.old
+*.bak
+*.tmp
+installer/dist/
+installer/stage/
+release-site/*.exe
+release-site/*.sha256
+release-site/.herenow/
+.herenow/
+vhf-ptp/build/
+vhf-mouse/build/
+mmf-qa-suite/bin/
+mmf-qa-suite/obj/
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+.vs/
+.vscode/
