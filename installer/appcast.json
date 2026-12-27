@@ -1,9 +1,9 @@
 {
-  "version": "1.0.1",
+  "version": "1.0.2",
   "channel": "stable",
-  "publishedAt": "2026-12-27T17:06:36Z",
-  "notes": "Fixed File Explorer fast-scroll jump-to-top and restored full trackpad rubber-banding on driverless Windows 11 by using signed-16-bit-safe 320x320mm physical himetric coordinates (0..32000) across SyntheticTouchpad, MmfVhfPtp, and gestures.",
-  "releaseNotes": "Fixed File Explorer fast-scroll jump-to-top and restored full trackpad rubber-banding on driverless Windows 11 by using signed-16-bit-safe 320x320mm physical himetric coordinates (0..32000) across SyntheticTouchpad, MmfVhfPtp, and gestures.",
+  "publishedAt": "2026-12-27T17:23:57Z",
+  "notes": "Boundary-aware taut rubber-band hold (zero jitter/oscillation when spinning fast into top/bottom edges while keeping full-speed infinite scrolling in long folders) + smooth Mission Control taskbar & background fade on fast triggers.",
+  "releaseNotes": "Boundary-aware taut rubber-band hold (zero jitter/oscillation when spinning fast into top/bottom edges while keeping full-speed infinite scrolling in long folders) + smooth Mission Control taskbar & background fade on fast triggers.",
   "macOS": {
     "version": "",
     "url": "",
@@ -11,10 +11,10 @@
     "size": 0
   },
   "windows": {
-    "version": "1.0.1",
-    "url": "https://win-mouse-fix.lux.here.now/WinMouseFix-1.0.1-Windows-Setup.exe",
-    "sha256": "f26f057301be2c10136b3c30454ceed2b0db3db0a13842ab1bec283cb0e33ba2",
-    "size": 2838013,
+    "version": "1.0.2",
+    "url": "https://win-mouse-fix.lux.here.now/WinMouseFix-1.0.2-Windows-Setup.exe",
+    "sha256": "e41af35e6c9382fef526c99945f16252b0fa40eb773e9dcdf28049d1ce15a923",
+    "size": 2839175,
     "arm64Url": "",
     "arm64Sha256": ""
   }

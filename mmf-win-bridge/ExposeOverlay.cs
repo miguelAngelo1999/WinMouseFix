@@ -3304,7 +3304,14 @@ namespace MmfWinBridge
                         double rawDt = (now - lastTicks) / freq;
                         lastTicks = now;
                         if (rawDt < 0.001) rawDt = _displayDt;
-                        if (rawDt > 0.05) rawDt = 0.05;
+                        // Cap single-frame integration dt to 18 ms (~1 VSync) so an
+                        // open/wake stall never jumps multiple frames at once.
+                        if (rawDt > 0.018) rawDt = 0.018;
+
+                        // Smooth per-frame slew ceiling so even an instant fast flick
+                        // renders a silky ~140-160 ms fade of the taskbar, desktop blur,
+                        // and window tiles instead of popping past the fade range in 1 frame.
+                        double maxProgStep = Math.Max(0.055, rawDt * 6.5);
 
                         bool reachedRest = false;
                         if (isDriven)
@@ -3319,23 +3326,41 @@ namespace MmfWinBridge
                             }
                             else
                             {
-                                // Tight 1:1 tracking with tiny exponential smoothing to remove raw jitter.
-                                double alpha = 1.0 - Math.Exp(-rawDt * 140.0);
+                                // Smooth responsive tracking with slew cap to prevent
+                                // first-frame jumps after overlay registration latency.
+                                double alpha = 1.0 - Math.Exp(-rawDt * 45.0);
                                 double step = diff * alpha;
+                                if (step > maxProgStep) step = maxProgStep;
+                                else if (step < -maxProgStep) step = -maxProgStep;
                                 _velocity = _velocity * 0.55 + (step / rawDt) * 0.45;
                                 _prog += step;
                             }
                         }
                         else
                         {
+                            double prevProg = _prog;
                             Spring1D spring = new Spring1D(_prog, _velocity);
                             spring.Step(settleGoal, SpringOmega, SpringZeta, rawDt);
-                            _velocity = spring.Velocity;
-                            _prog = spring.Value;
+                            double sStep = spring.Value - prevProg;
+                            if (sStep > maxProgStep)
+                            {
+                                _prog = prevProg + maxProgStep;
+                                _velocity = maxProgStep / rawDt;
+                            }
+                            else if (sStep < -maxProgStep)
+                            {
+                                _prog = prevProg - maxProgStep;
+                                _velocity = -maxProgStep / rawDt;
+                            }
+                            else
+                            {
+                                _velocity = spring.Velocity;
+                                _prog = spring.Value;
+                            }
                             if (_prog < 0.0) _prog = 0.0;
                             if (_prog > 1.15) _prog = 1.15;
 
-                            if (spring.IsSettled(settleGoal))
+                            if (Math.Abs(_prog - settleGoal) < 0.001 && Math.Abs(_velocity) < 0.01)
                             {
                                 _prog = settleGoal;
                                 _velocity = 0.0;
@@ -3496,7 +3521,8 @@ namespace MmfWinBridge
                     }
 
                     double minAlpha = _blurredBg != null ? 0.0 : 72.0;
-                    byte deskAlpha = (byte)Math.Round(255.0 + (minAlpha - 255.0) * p01);
+                    double deskEase = SmoothStep(0.0, 0.85, p01);
+                    byte deskAlpha = (byte)Math.Round(255.0 + (minAlpha - 255.0) * deskEase);
                     ExposeNative.DWM_THUMBNAIL_PROPERTIES dp = new ExposeNative.DWM_THUMBNAIL_PROPERTIES();
                     dp.dwFlags = ExposeNative.DWM_TNP_RECTDESTINATION
                         | ExposeNative.DWM_TNP_RECTSOURCE
@@ -3534,7 +3560,7 @@ namespace MmfWinBridge
                 // New P1-4a fix: copy value snapshots (Thumb, Source, From, To) inside
                 // _itemsLock so ComputeLayout() reflows on the UI thread can never cause
                 // torn 16-byte RectangleF reads on the animation thread.
-                byte bgAlpha = (byte)Math.Round(255.0 * (1.0 - SmoothStep(0.0, 0.30, p01)));
+                byte bgAlpha = (byte)Math.Round(255.0 * (1.0 - SmoothStep(0.0, 0.72, p01)));
                 DwmFrameSnap[] snap;
                 int snapCount = 0;
                 lock (_itemsLock)
@@ -3580,10 +3606,10 @@ namespace MmfWinBridge
                     ExposeNative.DwmUpdateThumbnailProperties(it.Thumb, ref props);
                 }
 
-                // 3) Render taskbar thumbnail on top at its exact real position, fading out by p01 = 0.25.
+                // 3) Render taskbar thumbnail on top at its exact real position, fading out smoothly across 0..0.72.
                 if (_hasTaskbarThumb && _taskbarThumb != IntPtr.Zero)
                 {
-                    byte tbAlpha = (byte)Math.Round(255.0 * (1.0 - SmoothStep(0.0, 0.25, p01)));
+                    byte tbAlpha = (byte)Math.Round(255.0 * (1.0 - SmoothStep(0.0, 0.72, p01)));
                     int tl = (int)Math.Round(_taskbarFrom.Left);
                     int tt = (int)Math.Round(_taskbarFrom.Top);
                     int tr = (int)Math.Round(_taskbarFrom.Right);

@@ -1392,6 +1392,164 @@ namespace MmfWinBridge
 
         private readonly MmfPtpContact[] _buf = new MmfPtpContact[2];
 
+        // Lightweight GDI screen-motion probe used ONLY when a fast free-spin nears
+        // ClutchTriggerMargin (~220+ mm). Distinguishes active scrolling in a long
+        // document (clutch seamlessly) from being stretched taut at a top/bottom
+        // rubber-band boundary (hold contacts planted taut with zero bounce-grab-slam
+        // oscillation, then smoothly let go on lift).
+        private const int ProbeW = 64;
+        private const int ProbeH = 256;
+        private const double ProbeMidTravelUnits = 19500.0;
+        private const double ProbeBoundaryMadThreshold = 5.5;
+        private readonly byte[] _probeBufA = new byte[ProbeW * ProbeH * 4];
+        private readonly byte[] _probeBufB = new byte[ProbeW * ProbeH * 4];
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct GdiPoint { public int X; public int Y; }
+        [StructLayout(LayoutKind.Sequential)]
+        private struct GdiRect { public int Left; public int Top; public int Right; public int Bottom; }
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BITMAPINFOHEADER
+        {
+            public uint biSize;
+            public int biWidth;
+            public int biHeight;
+            public ushort biPlanes;
+            public ushort biBitCount;
+            public uint biCompression;
+            public uint biSizeImage;
+            public int biXPelsPerMeter;
+            public int biYPelsPerMeter;
+            public uint biClrUsed;
+            public uint biClrImportant;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetCursorPos(out GdiPoint lpPoint);
+        [DllImport("user32.dll")]
+        private static extern IntPtr WindowFromPoint(GdiPoint pt);
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hWnd, out GdiRect lpRect);
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetDC(IntPtr hWnd);
+        [DllImport("user32.dll")]
+        private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr CreateCompatibleDC(IntPtr hdc);
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr CreateCompatibleBitmap(IntPtr hdc, int nWidth, int nHeight);
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr SelectObject(IntPtr hdc, IntPtr hgdiobj);
+        [DllImport("gdi32.dll")]
+        private static extern bool BitBlt(IntPtr hdcDest, int nXDest, int nYDest, int nWidth, int nHeight, IntPtr hdcSrc, int nXSrc, int nYSrc, uint dwRop);
+        [DllImport("gdi32.dll")]
+        private static extern int GetDIBits(IntPtr hdc, IntPtr hbmp, uint uStartScan, uint cScanLines, byte[] lpvBits, ref BITMAPINFOHEADER lpbi, uint uUsage);
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr hObject);
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteDC(IntPtr hdc);
+
+        private static bool CaptureScreenPatch(int x, int y, byte[] dst)
+        {
+            IntPtr hdcScreen = IntPtr.Zero;
+            IntPtr hdcMem = IntPtr.Zero;
+            IntPtr hBmp = IntPtr.Zero;
+            IntPtr hOld = IntPtr.Zero;
+            try
+            {
+                hdcScreen = GetDC(IntPtr.Zero);
+                if (hdcScreen == IntPtr.Zero) return false;
+                hdcMem = CreateCompatibleDC(hdcScreen);
+                if (hdcMem == IntPtr.Zero) return false;
+                hBmp = CreateCompatibleBitmap(hdcScreen, ProbeW, ProbeH);
+                if (hBmp == IntPtr.Zero) return false;
+                hOld = SelectObject(hdcMem, hBmp);
+                if (!BitBlt(hdcMem, 0, 0, ProbeW, ProbeH, hdcScreen, x, y, 0x00CC0020u)) return false;
+                BITMAPINFOHEADER bmi = new BITMAPINFOHEADER();
+                bmi.biSize = (uint)Marshal.SizeOf(typeof(BITMAPINFOHEADER));
+                bmi.biWidth = ProbeW;
+                bmi.biHeight = -ProbeH;
+                bmi.biPlanes = 1;
+                bmi.biBitCount = 32;
+                bmi.biCompression = 0; // BI_RGB
+                int rows = GetDIBits(hdcMem, hBmp, 0, (uint)ProbeH, dst, ref bmi, 0);
+                return rows > 0;
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                if (hOld != IntPtr.Zero && hdcMem != IntPtr.Zero) SelectObject(hdcMem, hOld);
+                if (hBmp != IntPtr.Zero) DeleteObject(hBmp);
+                if (hdcMem != IntPtr.Zero) DeleteDC(hdcMem);
+                if (hdcScreen != IntPtr.Zero) ReleaseDC(IntPtr.Zero, hdcScreen);
+            }
+        }
+
+        private static bool PatchHasTexture(byte[] buf)
+        {
+            int minL = 255, maxL = 0;
+            for (int i = 0; i < buf.Length; i += 16)
+            {
+                int lum = (buf[i] + buf[i + 1] * 2 + buf[i + 2]) >> 2;
+                if (lum < minL) minL = lum;
+                if (lum > maxL) maxL = lum;
+                if (maxL - minL >= 14) return true;
+            }
+            return (maxL - minL) >= 14;
+        }
+
+        private bool CaptureInitialProbePatch(out int outX, out int outY)
+        {
+            outX = 0; outY = 0;
+            GdiPoint cur;
+            if (!GetCursorPos(out cur)) return false;
+            int px = cur.X + 48;
+            int py = Math.Max(0, cur.Y - ProbeH / 2);
+            if (CaptureScreenPatch(px, py, _probeBufA) && PatchHasTexture(_probeBufA))
+            {
+                outX = px; outY = py;
+                return true;
+            }
+            // Fallback to left of cursor or center of target window (in case cursor is on whitespace).
+            IntPtr hwnd = WindowFromPoint(cur);
+            GdiRect rc;
+            if (hwnd != IntPtr.Zero && GetWindowRect(hwnd, out rc))
+            {
+                int wx = rc.Left + Math.Max(16, (rc.Right - rc.Left) / 3);
+                int wy = Math.Max(0, rc.Top + Math.Max(32, (rc.Bottom - rc.Top) / 2 - ProbeH / 2));
+                if (CaptureScreenPatch(wx, wy, _probeBufA) && PatchHasTexture(_probeBufA))
+                {
+                    outX = wx; outY = wy;
+                    return true;
+                }
+            }
+            int lx = Math.Max(0, cur.X - 48 - ProbeW);
+            if (CaptureScreenPatch(lx, py, _probeBufA) && PatchHasTexture(_probeBufA))
+            {
+                outX = lx; outY = py;
+                return true;
+            }
+            return false;
+        }
+
+        private static double ComputePatchMad(byte[] a, byte[] b)
+        {
+            long sum = 0;
+            int count = 0;
+            for (int i = 0; i < a.Length; i += 16)
+            {
+                int d0 = a[i] - b[i]; if (d0 < 0) d0 = -d0;
+                int d1 = a[i + 1] - b[i + 1]; if (d1 < 0) d1 = -d1;
+                int d2 = a[i + 2] - b[i + 2]; if (d2 < 0) d2 = -d2;
+                sum += (d0 + d1 + d2);
+                count += 3;
+            }
+            return count > 0 ? (double)sum / (double)count : 999.0;
+        }
+
         private double IoctlElapsedMs(long t0)
         {
             long t1;
@@ -1986,6 +2144,12 @@ namespace MmfWinBridge
             bool ballisticRelease = false;
             bool forceLiftForEdgeWrap = false;
             bool forceLiftForClutch = false;
+            bool hasMidProbe = false;
+            int probeX = 0;
+            int probeY = 0;
+            bool boundaryHold = false;
+            int boundaryHoldDirY = 0;
+            int boundaryHoldDirX = 0;
             string releaseMode = "settle";
             long liftDecisionInputTicks = 0;
             int clutchRampRemaining = wasClutch ? ClutchRampFrames : 0;
@@ -2434,12 +2598,57 @@ namespace MmfWinBridge
                 // clamped cleanly to MaxClutchCarryVel.
                 double remYNow, remXNow;
                 lock (_gate) { remYNow = _targetY; remXNow = _targetX; }
+
+                // Clear boundary hold immediately if the user reverses direction.
+                if (boundaryHold)
+                {
+                    bool revY = (boundaryHoldDirY < 0 && remYNow > 10.0) || (boundaryHoldDirY > 0 && remYNow < -10.0);
+                    bool revX = (boundaryHoldDirX < 0 && remXNow > 10.0) || (boundaryHoldDirX > 0 && remXNow < -10.0);
+                    if (revY || revX)
+                    {
+                        boundaryHold = false;
+                        boundaryHoldDirY = 0;
+                        boundaryHoldDirX = 0;
+                        hasMidProbe = false;
+                    }
+                }
+
+                // Capture a tiny 0.2 ms screen strip once the stroke has traveled
+                // >= 120 mm (past the ~25 mm rubber-band stretch ramp) so we can tell
+                // at ClutchTriggerMargin whether the page is actively scrolling or
+                // stretched taut at a boundary.
+                if (!hasMidProbe && !boundaryHold
+                    && (Math.Abs(pos - startY) >= ProbeMidTravelUnits || Math.Abs(posX - startX) >= ProbeMidTravelUnits))
+                {
+                    hasMidProbe = CaptureInitialProbePatch(out probeX, out probeY);
+                }
+
                 bool clutchFresh = !hardStopReady && (idleMs < ClutchFreshInputMs);
                 bool clutchDwellOk = sessionFrames >= clutchDwellFrames;
-                bool clutchYDown = clutchDwellOk && clutchFresh && pos <= ActiveMinY + ClutchTriggerMargin && remYNow <= -ClutchMinBacklog;
-                bool clutchYUp = clutchDwellOk && clutchFresh && pos >= ActiveMaxY - ClutchTriggerMargin && remYNow >= ClutchMinBacklog;
-                bool clutchXLeft = clutchDwellOk && clutchFresh && posX <= ActiveMinX + ClutchTriggerMargin && remXNow <= -ClutchMinBacklog;
-                bool clutchXRight = clutchDwellOk && clutchFresh && posX >= ActiveMaxX - ClutchTriggerMargin && remXNow >= ClutchMinBacklog;
+                bool clutchYDown = !boundaryHold && clutchDwellOk && clutchFresh && pos <= ActiveMinY + ClutchTriggerMargin && remYNow <= -ClutchMinBacklog;
+                bool clutchYUp = !boundaryHold && clutchDwellOk && clutchFresh && pos >= ActiveMaxY - ClutchTriggerMargin && remYNow >= ClutchMinBacklog;
+                bool clutchXLeft = !boundaryHold && clutchDwellOk && clutchFresh && posX <= ActiveMinX + ClutchTriggerMargin && remXNow <= -ClutchMinBacklog;
+                bool clutchXRight = !boundaryHold && clutchDwellOk && clutchFresh && posX >= ActiveMaxX - ClutchTriggerMargin && remXNow >= ClutchMinBacklog;
+                if ((clutchYDown || clutchYUp || clutchXLeft || clutchXRight) && hasMidProbe)
+                {
+                    if (CaptureScreenPatch(probeX, probeY, _probeBufB))
+                    {
+                        double mad = ComputePatchMad(_probeBufA, _probeBufB);
+                        if (mad < ProbeBoundaryMadThreshold)
+                        {
+                            // Viewport did not scroll over the last ~120 mm of pan ->
+                            // stretched taut at a rubber-band boundary. Hold contacts
+                            // planted taut instead of clutching (zero jitter/rebound).
+                            boundaryHold = true;
+                            boundaryHoldDirY = clutchYDown ? -1 : (clutchYUp ? 1 : 0);
+                            boundaryHoldDirX = clutchXLeft ? -1 : (clutchXRight ? 1 : 0);
+                            clutchYDown = false;
+                            clutchYUp = false;
+                            clutchXLeft = false;
+                            clutchXRight = false;
+                        }
+                    }
+                }
                 if (clutchYDown || clutchYUp || clutchXLeft || clutchXRight)
                 {
                     double eY = vel;
@@ -2534,7 +2743,8 @@ namespace MmfWinBridge
 
                 // Safety fallback: prevent pinning at the pad edge for hundreds
                 // of frames if velocity somehow collapses while input continues.
-                if (recent && consecutiveEdgeFrames >= MaxEdgeHoldFrames)
+                // Never force-wrap while holding a taut rubber-band boundary.
+                if (!boundaryHold && recent && consecutiveEdgeFrames >= MaxEdgeHoldFrames)
                 {
                     bool wrapBallistic;
                     double inertiaScaleWrap;
@@ -2830,7 +3040,7 @@ namespace MmfWinBridge
                             countersSnapshotted = true;
                         }
                         liftDecisionInputTicks = lastInTicks;
-                        if (trackpadBallistic)
+                        if (trackpadBallistic && !boundaryHold)
                         {
                             double eY = SoftKneeBallisticExit(CapBallisticVelByRecentInput(preEdgeVelY * inertiaScale, edgeRecentVelY));
                             double eX = SoftKneeBallisticExit(CapBallisticVelByRecentInput(preEdgeVelX * inertiaScale, edgeRecentVelX));
