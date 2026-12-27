@@ -3,159 +3,1190 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>WinMouseFix</title>
+<title>WinMouseFix — Make Your $10 Mouse Better Than a Precision Trackpad</title>
+<meta name="description" content="WinMouseFix brings Mac Mouse Fix's smooth scrolling, elastic rubber-banding, Mission Control gestures, and Logitech HID++ remapping to Windows 11 — completely driverless.">
 <style>
-  :root{
-    --bg:#0b0d12; --card:#151922; --card2:#1b2029;
-    --text:#e8ecf3; --muted:#9aa4b2; --accent:#5b8cff; --accent2:#7aa2ff;
-    --border:#242b36; --good:#3fb950;
+  :root {
+    --bg: #07090e;
+    --bg2: #0d111a;
+    --surface: rgba(21, 26, 38, 0.72);
+    --surface-solid: #141925;
+    --surface-hi: rgba(32, 40, 58, 0.85);
+    --text: #f2f5fb;
+    --muted: #9aa5b8;
+    --dim: #667286;
+    --border: rgba(255, 255, 255, 0.09);
+    --border-hi: rgba(125, 168, 255, 0.35);
+    --blue: #4f8cff;
+    --blue2: #7db0ff;
+    --purple: #9b6dff;
+    --cyan: #38d9f5;
+    --pink: #f466a8;
+    --green: #38d37a;
+    --radius: 22px;
   }
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{
-    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
-    background:radial-gradient(1200px 600px at 50% -10%,#161c28 0%,var(--bg) 60%);
-    color:var(--text); line-height:1.55; -webkit-font-smoothing:antialiased;
-    min-height:100vh;
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; background: var(--bg); color: var(--text); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI Variable", "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
   }
-  .wrap{max-width:860px;margin:0 auto;padding:64px 24px 96px}
-  header{text-align:center;margin-bottom:48px}
-  .logo{
-    width:92px;height:92px;border-radius:22px;margin:0 auto 20px;
-    background:linear-gradient(160deg,#2a3446,#0f1420);
-    border:1px solid var(--border);
-    display:flex;align-items:center;justify-content:center;font-size:48px;
-    box-shadow:0 20px 60px -20px rgba(91,140,255,.5);
+
+  /* ── Ambient Multi-Layer Parallax Color Splashes (inspired by macmousefix.com) ── */
+  .splash-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
   }
-  h1{font-size:40px;font-weight:700;letter-spacing:-.02em}
-  .tag{color:var(--muted);font-size:18px;margin-top:10px;max-width:640px;margin-left:auto;margin-right:auto}
-  .badge{
-    display:inline-block;margin-top:16px;padding:5px 14px;border-radius:999px;
-    background:var(--card2);border:1px solid var(--border);color:var(--muted);
-    font-size:13px;
+  .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(110px);
+    opacity: 0.42;
+    will-change: transform;
   }
-  .badge b{color:var(--good)}
-  .cta-row{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:30px}
-  .cta{
-    display:inline-flex;align-items:center;gap:10px;
-    background:linear-gradient(180deg,var(--accent2),var(--accent));
-    color:#fff;text-decoration:none;font-weight:600;font-size:17px;
-    padding:15px 30px;border-radius:14px;
-    box-shadow:0 12px 30px -8px rgba(91,140,255,.6);
-    transition:transform .15s ease, box-shadow .15s ease;
+  .orb-1 {
+    width: 640px; height: 640px;
+    top: -180px; left: 50%; margin-left: -460px;
+    background: radial-gradient(circle, rgba(79,140,255,.78), rgba(155,109,255,.32) 55%, transparent 72%);
   }
-  .cta:hover{transform:translateY(-2px);box-shadow:0 16px 40px -8px rgba(91,140,255,.7)}
-  .cta-sec{
-    display:inline-flex;align-items:center;gap:8px;
-    background:var(--card2);border:1px solid var(--border);color:var(--text);
-    text-decoration:none;font-weight:600;font-size:15px;padding:15px 22px;border-radius:14px;
-    transition:border-color .15s ease;
+  .orb-2 {
+    width: 560px; height: 560px;
+    top: 120px; right: -160px;
+    background: radial-gradient(circle, rgba(244,102,168,.55), rgba(155,109,255,.28) 55%, transparent 72%);
   }
-  .cta-sec:hover{border-color:var(--accent)}
-  .meta{margin-top:14px;color:var(--muted);font-size:13px}
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:52px}
-  @media(max-width:640px){.grid{grid-template-columns:1fr}}
-  .feature{
-    background:var(--card);border:1px solid var(--border);border-radius:16px;padding:22px;
+  .orb-3 {
+    width: 620px; height: 620px;
+    top: 780px; left: -180px;
+    background: radial-gradient(circle, rgba(56,217,245,.45), rgba(79,140,255,.22) 55%, transparent 72%);
   }
-  .feature h3{font-size:16px;margin-bottom:6px;display:flex;align-items:center;gap:8px}
-  .feature p{color:var(--muted);font-size:14px}
-  .ico{font-size:20px}
-  .section{margin-top:52px}
-  .section h2{font-size:22px;margin-bottom:18px}
-  .steps{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:8px}
-  .step{display:flex;gap:16px;padding:16px;border-bottom:1px solid var(--border)}
-  .step:last-child{border-bottom:none}
-  .num{
-    flex:none;width:28px;height:28px;border-radius:50%;
-    background:var(--accent);color:#fff;font-weight:700;font-size:14px;
-    display:flex;align-items:center;justify-content:center;
+  .orb-4 {
+    width: 540px; height: 540px;
+    top: 1650px; right: -120px;
+    background: radial-gradient(circle, rgba(56,211,122,.38), rgba(56,217,245,.2) 55%, transparent 72%);
   }
-  .step .body{font-size:14.5px}
-  .step .body b{color:var(--text)}
-  .step .body code{
-    background:var(--card2);border:1px solid var(--border);border-radius:6px;
-    padding:2px 7px;font-size:13px;font-family:"SF Mono",ui-monospace,Consolas,monospace;
-    color:var(--accent2);
+
+  /* Subtle dot grid backdrop */
+  .grid-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-image: radial-gradient(rgba(255,255,255,0.06) 1px, transparent 1px);
+    background-size: 28px 28px;
+    mask-image: radial-gradient(ellipse 80% 60% at 50% 20%, #000 30%, transparent 100%);
+    -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 20%, #000 30%, transparent 100%);
   }
-  .note{
-    margin-top:20px;background:rgba(91,140,255,.08);border:1px solid rgba(91,140,255,.25);
-    border-radius:12px;padding:16px 18px;font-size:13.5px;color:var(--muted);
+
+  /* ── Sticky Frosted Navbar ── */
+  nav {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 100;
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    background: rgba(9, 12, 19, 0.72);
+    border-bottom: 1px solid var(--border);
   }
-  .note b{color:var(--text)}
-  .note a, footer a{color:var(--accent2);text-decoration:none}
-  .note a:hover, footer a:hover{text-decoration:underline}
-  footer{margin-top:64px;text-align:center;color:var(--muted);font-size:13px;line-height:1.8}
-  .hashrow{
-    margin-top:8px;font-family:"SF Mono",ui-monospace,Consolas,monospace;
-    font-size:11px;color:#5b6470;word-break:break-all;
+  .nav-inner {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 0 24px;
+    height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: var(--text);
+    font-weight: 700;
+    font-size: 16px;
+    letter-spacing: -0.02em;
+  }
+  .brand-dot {
+    width: 26px; height: 26px;
+    border-radius: 8px;
+    background: linear-gradient(145deg, #5d9bff, #7b5cff);
+    display: inline-flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 14px rgba(79,140,255,0.45);
+  }
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+  }
+  .nav-links a {
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 500;
+    transition: color 0.18s ease;
+  }
+  .nav-links a:hover { color: var(--text); }
+  .nav-dl {
+    background: linear-gradient(180deg, var(--blue2), var(--blue));
+    color: #fff !important;
+    padding: 7px 16px;
+    border-radius: 999px;
+    font-weight: 600 !important;
+    font-size: 13.5px !important;
+    box-shadow: 0 6px 20px -4px rgba(79,140,255,0.65);
+    transition: transform 0.15s ease, box-shadow 0.15s ease !important;
+  }
+  .nav-dl:hover { transform: translateY(-1px); box-shadow: 0 10px 24px -4px rgba(79,140,255,0.8); }
+
+  main { position: relative; z-index: 1; }
+
+  /* ── Hero Section with 3D Parallax Icon ── */
+  .hero {
+    min-height: 92vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 120px 24px 72px;
+    position: relative;
+  }
+  .hero-icon-wrap {
+    perspective: 900px;
+    margin-bottom: 28px;
+    will-change: transform;
+  }
+  .hero-icon {
+    width: 124px; height: 124px;
+    border-radius: 30px;
+    background: linear-gradient(155deg, #273756 0%, #121826 52%, #0c101b 100%);
+    border: 1px solid rgba(255,255,255,0.16);
+    box-shadow:
+      0 30px 70px -15px rgba(79,140,255,0.55),
+      0 0 0 1px rgba(79,140,255,0.18),
+      inset 0 1px 1px rgba(255,255,255,0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transform-style: preserve-3d;
+  }
+  .hero-icon::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: 30px;
+    background: linear-gradient(135deg, rgba(125,176,255,0.4), transparent 45%, rgba(244,102,168,0.28));
+    opacity: 0.7;
+    pointer-events: none;
+    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    -webkit-mask-composite: xor;
+    padding: 1.5px;
+  }
+  .mouse-svg {
+    width: 68px; height: 68px;
+    filter: drop-shadow(0 8px 18px rgba(79,140,255,0.45));
+    transform: translateZ(20px);
+  }
+  .mouse-wheel-dot {
+    animation: wheelBob 2.4s ease-in-out infinite;
+  }
+  @keyframes wheelBob {
+    0%, 100% { transform: translateY(0); opacity: 1; }
+    50% { transform: translateY(4px); opacity: 0.55; }
+  }
+
+  .hero-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 15px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+    margin-bottom: 20px;
+    backdrop-filter: blur(12px);
+  }
+  .hero-pill .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 10px var(--green);
+  }
+  .hero h1 {
+    font-size: clamp(44px, 7.5vw, 76px);
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    line-height: 1.04;
+    background: linear-gradient(180deg, #ffffff 10%, #c8d9f8 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    max-width: 860px;
+  }
+  .hero-sub {
+    margin-top: 20px;
+    font-size: clamp(18px, 2.4vw, 24px);
+    font-weight: 500;
+    color: var(--muted);
+    max-width: 680px;
+    letter-spacing: -0.015em;
+  }
+  .hero-sub strong {
+    color: var(--text);
+    font-weight: 650;
+  }
+  .cta-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: 36px;
+  }
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: linear-gradient(180deg, #6ba5ff 0%, #3d7bff 100%);
+    color: #fff;
+    text-decoration: none;
+    font-weight: 650;
+    font-size: 17px;
+    padding: 16px 32px;
+    border-radius: 16px;
+    box-shadow: 0 14px 36px -8px rgba(79,140,255,0.72), inset 0 1px 0 rgba(255,255,255,0.3);
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+  }
+  .btn-primary:hover {
+    transform: translateY(-2px) scale(1.015);
+    box-shadow: 0 20px 44px -8px rgba(79,140,255,0.85), inset 0 1px 0 rgba(255,255,255,0.35);
+  }
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid var(--border);
+    color: var(--text);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 16px;
+    padding: 16px 26px;
+    border-radius: 16px;
+    backdrop-filter: blur(12px);
+    transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+  }
+  .btn-secondary:hover {
+    border-color: var(--border-hi);
+    background: rgba(255,255,255,0.1);
+    transform: translateY(-2px);
+  }
+  .hero-meta {
+    margin-top: 18px;
+    font-size: 13px;
+    color: var(--dim);
+  }
+  .scroll-cue {
+    margin-top: 56px;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    color: var(--dim);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    text-decoration: none;
+    opacity: 0.85;
+  }
+  .scroll-cue-line {
+    width: 2px; height: 28px;
+    background: linear-gradient(180deg, var(--blue2), transparent);
+    border-radius: 2px;
+    animation: pulseLine 2s ease-in-out infinite;
+  }
+  @keyframes pulseLine {
+    0%, 100% { transform: scaleY(0.75); opacity: 0.5; }
+    50% { transform: scaleY(1.1); opacity: 1; }
+  }
+
+  /* ── Shared Section Container ── */
+  .section {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 96px 24px;
+    position: relative;
+  }
+  .eyebrow {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--blue2);
+    margin-bottom: 12px;
+  }
+  .sec-title {
+    font-size: clamp(32px, 5vw, 52px);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.08;
+    margin-bottom: 18px;
+  }
+  .sec-lead {
+    font-size: 18px;
+    color: var(--muted);
+    max-width: 660px;
+  }
+  .sec-lead strong { color: var(--text); }
+
+  /* ── Iconic Morph Headline ("Windows Is Best With a Trackpad -> Mouse.") ── */
+  .morph-section {
+    text-align: center;
+    padding: 110px 24px 84px;
+  }
+  .morph-headline {
+    font-size: clamp(36px, 6.2vw, 68px);
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    line-height: 1.1;
+  }
+  .morph-word-old {
+    display: inline-block;
+    position: relative;
+    color: var(--dim);
+    transition: opacity 0.4s ease, transform 0.4s ease;
+    margin-right: 0.16em;
+  }
+  .morph-word-old::after {
+    content: "";
+    position: absolute;
+    left: -3%; right: -3%;
+    top: 54%;
+    height: 4px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, var(--pink), var(--purple));
+    transform: scaleX(var(--strike, 0));
+    transform-origin: left center;
+    transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .morph-word-new {
+    display: inline-block;
+    background: linear-gradient(110deg, #6ba5ff 0%, #a57bff 48%, #f466a8 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    opacity: var(--new-op, 0.35);
+    transform: translateY(var(--new-y, 8px)) scale(var(--new-sc, 0.96));
+    transition: opacity 0.5s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .morph-sub {
+    margin: 26px auto 0;
+    max-width: 660px;
+    font-size: 19px;
+    color: var(--muted);
+  }
+  .morph-sub strong { color: var(--text); }
+
+  /* ── Parallax Bento Grid (Trackpad Gestures) ── */
+  .bento {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: 20px;
+    margin-top: 44px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+    will-change: transform;
+  }
+  .card:hover {
+    border-color: var(--border-hi);
+    box-shadow: 0 24px 60px -24px rgba(79,140,255,0.4);
+  }
+  .card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgba(125,176,255,0.12), transparent 55%);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    pointer-events: none;
+  }
+  .card:hover::before { opacity: 1; }
+
+  .span-7 { grid-column: span 7; }
+  .span-5 { grid-column: span 5; }
+  .span-6 { grid-column: span 6; }
+  .span-4 { grid-column: span 4; }
+  .span-12 { grid-column: span 12; }
+  @media (max-width: 820px) {
+    .span-7, .span-5, .span-6, .span-4 { grid-column: span 12; }
+    .nav-links a:not(.nav-dl) { display: none; }
+  }
+
+  .card-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--blue2);
+    background: rgba(79,140,255,0.12);
+    border: 1px solid rgba(79,140,255,0.22);
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 14px;
+  }
+  .card h3 {
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin-bottom: 8px;
+  }
+  .card p {
+    font-size: 14.5px;
+    color: var(--muted);
+  }
+  .card p b { color: var(--text); font-weight: 600; }
+
+  /* ── Animated Visual Stage: Mission Control Exposé Preview ── */
+  .stage-expose {
+    margin-top: 22px;
+    height: 170px;
+    border-radius: 14px;
+    background: linear-gradient(145deg, #0d162a, #171229);
+    border: 1px solid rgba(255,255,255,0.08);
+    position: relative;
+    overflow: hidden;
+  }
+  .mini-win {
+    position: absolute;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.18);
+    box-shadow: 0 12px 28px rgba(0,0,0,0.45);
+    transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.5s ease;
+  }
+  .mw-1 {
+    width: 44%; height: 64%; top: 18%; left: 10%;
+    background: linear-gradient(160deg, #274472, #182746);
+    animation: expWin1 5.5s ease-in-out infinite;
+  }
+  .mw-2 {
+    width: 44%; height: 64%; top: 18%; left: 46%;
+    background: linear-gradient(160deg, #3c2669, #1f173b);
+    animation: expWin2 5.5s ease-in-out infinite;
+  }
+  .mw-3 {
+    width: 40%; height: 58%; top: 24%; left: 30%;
+    background: linear-gradient(160deg, #1b4d5c, #112a38);
+    animation: expWin3 5.5s ease-in-out infinite;
+  }
+  .mw-bar {
+    height: 14px;
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+    display: flex; align-items: center; gap: 4px; padding-left: 7px;
+  }
+  .mw-bar span { width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,0.35); }
+  .mini-taskbar {
+    position: absolute;
+    left: 16%; right: 16%; bottom: 8px; height: 14px;
+    border-radius: 7px;
+    background: rgba(255,255,255,0.16);
+    backdrop-filter: blur(8px);
+    animation: expTaskbar 5.5s ease-in-out infinite;
+  }
+  @keyframes expWin1 {
+    0%, 20%, 100% { transform: translate(22%, 6%) scale(1.12); }
+    45%, 72% { transform: translate(-6%, -10%) scale(0.84); }
+  }
+  @keyframes expWin2 {
+    0%, 20%, 100% { transform: translate(-18%, 2%) scale(1.08); }
+    45%, 72% { transform: translate(8%, -10%) scale(0.84); }
+  }
+  @keyframes expWin3 {
+    0%, 20%, 100% { transform: translate(0%, -4%) scale(1.15); }
+    45%, 72% { transform: translate(0%, 24%) scale(0.82); }
+  }
+  @keyframes expTaskbar {
+    0%, 20%, 100% { opacity: 0.95; transform: translateY(0); }
+    45%, 72% { opacity: 0; transform: translateY(6px); }
+  }
+
+  /* ── Animated Stage: Virtual Desktops ── */
+  .stage-spaces {
+    margin-top: 22px;
+    height: 170px;
+    border-radius: 14px;
+    background: #0c1220;
+    border: 1px solid rgba(255,255,255,0.08);
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .spaces-track {
+    display: flex;
+    gap: 14px;
+    padding: 0 18px;
+    animation: spacesSlide 6s cubic-bezier(0.45, 0.05, 0.2, 1) infinite;
+  }
+  .space-card {
+    flex: none;
+    width: 190px; height: 118px;
+    border-radius: 11px;
+    border: 1px solid rgba(255,255,255,0.16);
+    padding: 12px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    font-size: 12px; font-weight: 600; color: rgba(255,255,255,0.85);
+  }
+  .sp-1 { background: linear-gradient(135deg, #1d3566, #141c38); }
+  .sp-2 { background: linear-gradient(135deg, #4b1d5e, #1e1438); }
+  .sp-3 { background: linear-gradient(135deg, #154e52, #112430); }
+  @keyframes spacesSlide {
+    0%, 18% { transform: translateX(0); }
+    38%, 58% { transform: translateX(-165px); }
+    78%, 95% { transform: translateX(-330px); }
+    100% { transform: translateX(0); }
+  }
+
+  /* ── Interactive Smooth Scrolling & Rubber-Band Playground ── */
+  .scroll-demo-wrap {
+    margin-top: 40px;
+    display: grid;
+    grid-template-columns: 1.05fr 1fr;
+    gap: 24px;
+    align-items: stretch;
+  }
+  @media (max-width: 820px) { .scroll-demo-wrap { grid-template-columns: 1fr; } }
+  .preset-tabs {
+    display: inline-flex;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 4px;
+    gap: 4px;
+    margin-bottom: 18px;
+  }
+  .preset-tab {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    padding: 8px 16px;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: background 0.18s ease, color 0.18s ease;
+  }
+  .preset-tab.active {
+    background: linear-gradient(180deg, var(--blue2), var(--blue));
+    color: #fff;
+    box-shadow: 0 4px 14px rgba(79,140,255,0.45);
+  }
+  .rb-playground {
+    height: 300px;
+    border-radius: 18px;
+    background: #0c101a;
+    border: 1px solid rgba(255,255,255,0.1);
+    position: relative;
+    overflow: hidden;
+    user-select: none;
+    touch-action: none;
+    cursor: grab;
+  }
+  .rb-playground:active { cursor: grabbing; }
+  .rb-header {
+    position: sticky; top: 0; z-index: 3;
+    background: rgba(16, 21, 33, 0.9);
+    backdrop-filter: blur(10px);
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 12px; color: var(--muted);
+  }
+  .rb-badge {
+    font-family: "SF Mono", ui-monospace, Consolas, monospace;
+    font-size: 11px;
+    color: var(--cyan);
+    background: rgba(56,217,245,0.1);
+    border: 1px solid rgba(56,217,245,0.22);
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .rb-list {
+    padding: 12px 16px;
+    will-change: transform;
+  }
+  .rb-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    margin-bottom: 7px;
+    border-radius: 10px;
+    background: rgba(255,255,255,0.035);
+    border: 1px solid rgba(255,255,255,0.05);
+    font-size: 13px;
+  }
+  .rb-item span:last-child { color: var(--dim); font-size: 12px; font-family: ui-monospace, monospace; }
+  .rb-hint {
+    position: absolute;
+    bottom: 10px; left: 50%; transform: translateX(-50%);
+    background: rgba(10, 14, 24, 0.88);
+    border: 1px solid var(--border);
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    color: var(--muted);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  /* ── Install & Credit Section ── */
+  .steps {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    backdrop-filter: blur(18px);
+    overflow: hidden;
+    margin-top: 32px;
+  }
+  .step {
+    display: flex;
+    gap: 18px;
+    padding: 22px 26px;
+    border-bottom: 1px solid var(--border);
+    align-items: flex-start;
+  }
+  .step:last-child { border-bottom: none; }
+  .step-num {
+    flex: none;
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    background: linear-gradient(145deg, var(--blue2), var(--blue));
+    color: #fff;
+    font-weight: 700;
+    font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 6px 16px rgba(79,140,255,0.45);
+  }
+  .step-body h4 { font-size: 16px; font-weight: 650; margin-bottom: 4px; }
+  .step-body p { font-size: 14px; color: var(--muted); }
+  .step-body code {
+    background: rgba(255,255,255,0.07);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1px 7px;
+    font-size: 12.5px;
+    font-family: "SF Mono", ui-monospace, Consolas, monospace;
+    color: var(--blue2);
+  }
+
+  /* ── Noah Nuebling Attribution Card ── */
+  .credit-card {
+    margin-top: 40px;
+    padding: 28px 30px;
+    border-radius: var(--radius);
+    background: linear-gradient(135deg, rgba(79,140,255,0.12), rgba(155,109,255,0.09) 55%, rgba(244,102,168,0.08));
+    border: 1px solid rgba(125,176,255,0.28);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  .credit-card h3 { font-size: 19px; margin-bottom: 6px; }
+  .credit-card p { font-size: 14.5px; color: var(--muted); max-width: 640px; }
+  .credit-card a { color: var(--blue2); text-decoration: none; font-weight: 600; }
+  .credit-card a:hover { text-decoration: underline; }
+
+  /* ── Scroll Reveal ── */
+  .reveal {
+    opacity: 0;
+    transform: translateY(26px);
+    transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1), transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .reveal.in { opacity: 1; transform: translateY(0); }
+
+  footer {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 40px 24px 72px;
+    border-top: 1px solid var(--border);
+    text-align: center;
+    color: var(--dim);
+    font-size: 13px;
+    line-height: 1.9;
+  }
+  footer a { color: var(--muted); text-decoration: none; }
+  footer a:hover { color: var(--text); }
+  .hash-line {
+    margin-top: 6px;
+    font-family: "SF Mono", ui-monospace, Consolas, monospace;
+    font-size: 11px;
+    color: #4f5b6e;
+    word-break: break-all;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .orb, .hero-icon-wrap, .card, .reveal { transition: none !important; animation: none !important; transform: none !important; opacity: 1 !important; }
+    .mw-1, .mw-2, .mw-3, .mini-taskbar, .spaces-track, .mouse-wheel-dot, .scroll-cue-line { animation: none !important; }
   }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div class="logo">🖱️</div>
-    <h1>WinMouseFix</h1>
-    <p class="tag">Mac-style smooth scrolling, elastic rubber-banding, momentum arrest, and Logitech HID++ button gestures for Windows 11 — completely driverless.</p>
-    <div class="badge"><b>v1.0.3</b> &nbsp;·&nbsp; Windows 11 (x64 &amp; ARM64) &nbsp;·&nbsp; Zero-Driver Synthetic Touchpad</div>
-    <div class="cta-row">
-      <a class="cta" href="./WinMouseFix-1.0.3-Windows-Setup.exe" download="WinMouseFix-1.0.3-Windows-Setup.exe">
-        ⬇︎ Download for Windows
-      </a>
-      <a class="cta-sec" href="https://github.com/miguelAngelo1999/WinMouseFix" target="_blank" rel="noopener">
-        GitHub Source
-      </a>
-    </div>
-    <div class="meta">Windows 11 24H2+ / 25H2+ · 2.7 MB · Inno Setup Installer · Built-in Auto-Updater</div>
-  </header>
 
-  <div class="grid">
-    <div class="feature">
-      <h3><span class="ico">🌀</span> Trackpad-Grade Scrolling &amp; Rubber-Band</h3>
-      <p>Streams 120 Hz Precision Touchpad pan gestures natively via Windows 11's driverless Synthetic Touchpad API — complete with elastic overscroll bounce and smooth inertia.</p>
-    </div>
-    <div class="feature">
-      <h3><span class="ico">🛑</span> Smart Momentum Arrest</h3>
-      <p>Catch your free-spin wheel or reverse direction to stop inertia instantly, with File Explorer overflow protection so fast scrolling stays smooth and never jumps to the top.</p>
-    </div>
-    <div class="feature">
-      <h3><span class="ico">✋</span> Logitech HID++ &amp; Button Gestures</h3>
-      <p>Remap side, thumb, and tilt buttons to 4-Way Desktop/Mission Control drags, Window Exposé, Volume &amp; Brightness wheels, and custom shortcuts.</p>
-    </div>
-    <div class="feature">
-      <h3><span class="ico">🔄</span> Built-In Auto-Updater</h3>
-      <p>Checks for Stable or Beta updates automatically with SHA-256 verification and one-click install right from Settings ▸ General.</p>
-    </div>
-  </div>
-
-  <div class="section">
-    <h2>Install in three steps</h2>
-    <div class="steps">
-      <div class="step">
-        <div class="num">1</div>
-        <div class="body">Run <b>WinMouseFix-1.0.3-Windows-Setup.exe</b>.<br>
-        <span style="color:var(--muted)">If Windows SmartScreen appears, click <code>More info</code> → <code>Run anyway</code>.</span></div>
-      </div>
-      <div class="step">
-        <div class="num">2</div>
-        <div class="body">Complete the installer — no kernel driver or Test Signing required on Windows 11 24H2+.</div>
-      </div>
-      <div class="step">
-        <div class="num">3</div>
-        <div class="body">Open <b>WinMouseFix</b> from the system tray to customize Scroll Speed, Smoothness, Button Remaps, and Per-App Overrides.</div>
-      </div>
-    </div>
-
-    <div class="note">
-      <b>Credits &amp; Inspiration:</b> WinMouseFix is inspired by <a href="https://macmousefix.com/" target="_blank" rel="noopener">Mac Mouse Fix</a> by <a href="https://github.com/noah-nuebling/mac-mouse-fix" target="_blank" rel="noopener">Noah Nuebling</a>. Free and open-source under the MMF License attribution terms.<br>
-      <b>Auto-Updater Feeds:</b> Stable <code>https://winmousefix.its.here.now/appcast.json</code> · Beta <code>https://winmousefix.its.here.now/appcast-beta.json</code>
-    </div>
-  </div>
-
-  <footer>
-    <div>WinMouseFix v1.0.3 · <a href="https://github.com/miguelAngelo1999/WinMouseFix" target="_blank" rel="noopener">GitHub</a> · Inspired by <a href="https://github.com/noah-nuebling/mac-mouse-fix" target="_blank" rel="noopener">Mac Mouse Fix by Noah Nuebling</a></div>
-    <div class="hashrow">SHA-256: 4ba5fb44a36ed6e1f593ee1667fb67be646cf37251584713ad01898700743f89</div>
-  </footer>
+<div class="splash-layer" aria-hidden="true">
+  <div class="orb orb-1" data-parallax="0.18"></div>
+  <div class="orb orb-2" data-parallax="-0.14"></div>
+  <div class="orb orb-3" data-parallax="0.12"></div>
+  <div class="orb orb-4" data-parallax="-0.10"></div>
 </div>
+<div class="grid-bg" aria-hidden="true"></div>
+
+<nav>
+  <div class="nav-inner">
+    <a class="brand" href="#">
+      <span class="brand-dot" aria-hidden="true">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+          <rect x="6" y="2.5" width="12" height="19" rx="6" stroke="#fff" stroke-width="2.2"/>
+          <line x1="12" y1="6.5" x2="12" y2="10.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>
+      </span>
+      WinMouseFix
+    </a>
+    <div class="nav-links">
+      <a href="#gestures">Gestures</a>
+      <a href="#scrolling">Scrolling</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/miguelAngelo1999/WinMouseFix" target="_blank" rel="noopener">GitHub ↗</a>
+      <a class="nav-dl" href="./WinMouseFix-1.0.3-Windows-Setup.exe" download="WinMouseFix-1.0.3-Windows-Setup.exe">Download</a>
+    </div>
+  </div>
+</nav>
+
+<main>
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-icon-wrap" data-parallax="-0.08" id="heroIconWrap">
+      <div class="hero-icon" id="heroIcon">
+        <svg class="mouse-svg" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="mGrad" x1="12" y1="6" x2="52" y2="58" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#9cc5ff"/>
+              <stop offset="0.55" stop-color="#5b8cff"/>
+              <stop offset="1" stop-color="#9b6dff"/>
+            </linearGradient>
+          </defs>
+          <rect x="16" y="6" width="32" height="52" rx="16" stroke="url(#mGrad)" stroke-width="3.2" fill="rgba(79,140,255,0.12)"/>
+          <line x1="17" y1="26" x2="47" y2="26" stroke="rgba(255,255,255,0.22)" stroke-width="2"/>
+          <line x1="32" y1="8" x2="32" y2="26" stroke="rgba(255,255,255,0.22)" stroke-width="2"/>
+          <rect class="mouse-wheel-dot" x="29.5" y="13" width="5" height="10" rx="2.5" fill="#fff"/>
+        </svg>
+      </div>
+    </div>
+
+    <div class="hero-pill">
+      <span class="dot"></span>
+      <span><b>v1.0.3</b> · Windows 11 (x64 &amp; ARM64) · Zero-Driver</span>
+    </div>
+
+    <h1>WinMouseFix</h1>
+    <p class="hero-sub">
+      Make Your <strong>$10 Mouse</strong> Better Than a <strong>Precision Trackpad</strong>.
+    </p>
+
+    <div class="cta-row">
+      <a class="btn-primary" href="./WinMouseFix-1.0.3-Windows-Setup.exe" download="WinMouseFix-1.0.3-Windows-Setup.exe">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Download for Windows
+      </a>
+      <a class="btn-secondary" href="https://github.com/miguelAngelo1999/WinMouseFix" target="_blank" rel="noopener">
+        View on GitHub ↗
+      </a>
+    </div>
+    <div class="hero-meta">Free &amp; Open Source · 2.7 MB Inno Setup · Built-In Auto-Updater · Inspired by Noah Nuebling's Mac Mouse Fix</div>
+
+    <a class="scroll-cue" href="#morph">
+      <span>Scroll to explore</span>
+      <span class="scroll-cue-line"></span>
+    </a>
+  </section>
+
+  <!-- ICONIC MORPH SECTION -->
+  <section class="morph-section" id="morph">
+    <h2 class="morph-headline" id="morphHeadline">
+      Windows Is Best With a<br>
+      <span class="morph-word-old">Trackpad</span><span class="morph-word-new">Mouse.</span>
+    </h2>
+    <p class="morph-sub reveal">
+      WinMouseFix brings the fluid <strong>elastic rubber-banding</strong>, <strong>inertia</strong>, and <strong>trackpad gestures</strong> of macOS to any third-party mouse on Windows 11 — using Windows' native driverless Precision Touchpad API.
+    </p>
+  </section>
+
+  <!-- TRACKPAD GESTURES BENTO -->
+  <section class="section" id="gestures">
+    <div class="reveal">
+      <div class="eyebrow">Trackpad Gestures</div>
+      <h2 class="sec-title">Every gesture, driven straight from your mouse.</h2>
+      <p class="sec-lead">Hold a side or middle button and drag or scroll to command Windows 11 with <strong>1:1 gesture tracking</strong> and zero bloat.</p>
+    </div>
+
+    <div class="bento">
+      <div class="card span-7 reveal" data-tilt>
+        <span class="card-tag">Hold Button + Drag Up / Down</span>
+        <h3>Mission Control &amp; App Exposé</h3>
+        <p>Hold a button and drag up to spread every open window into a live DWM overview with smooth taskbar fade-out. Drag down for App Exposé.</p>
+        <div class="stage-expose" aria-hidden="true">
+          <div class="mini-win mw-1"><div class="mw-bar"><span></span><span></span><span></span></div></div>
+          <div class="mini-win mw-2"><div class="mw-bar"><span></span><span></span><span></span></div></div>
+          <div class="mini-win mw-3"><div class="mw-bar"><span></span><span></span><span></span></div></div>
+          <div class="mini-taskbar"></div>
+        </div>
+      </div>
+
+      <div class="card span-5 reveal" data-tilt>
+        <span class="card-tag">Hold Button + Drag Left / Right</span>
+        <h3>Move Between Desktops</h3>
+        <p>Swipe seamlessly across Windows 11 Virtual Desktops with real 4-finger Precision Touchpad physics — just like swiping on a MacBook.</p>
+        <div class="stage-spaces" aria-hidden="true">
+          <div class="spaces-track">
+            <div class="space-card sp-1"><span>Desktop 1</span><span style="opacity:.55">Code</span></div>
+            <div class="space-card sp-2"><span>Desktop 2</span><span style="opacity:.55">Browser</span></div>
+            <div class="space-card sp-3"><span>Desktop 3</span><span style="opacity:.55">Music</span></div>
+            <div class="space-card sp-1"><span>Desktop 1</span><span style="opacity:.55">Code</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card span-4 reveal" data-tilt>
+        <span class="card-tag">Logitech HID++</span>
+        <h3>Thumb &amp; Tilt Buttons</h3>
+        <p>Native HID++ receiver support unlocks extra Logitech CID buttons — remap thumb gestures, tilt-wheel left/right, and chords without bloated vendor suites.</p>
+      </div>
+
+      <div class="card span-4 reveal" data-tilt>
+        <span class="card-tag">Hold Button + Scroll</span>
+        <h3>Volume, Brightness &amp; Zoom</h3>
+        <p>Hold a button and spin your wheel for smooth volume, display brightness, or native pinch-to-zoom in Edge, Chrome, Figma, and PDF viewers.</p>
+      </div>
+
+      <div class="card span-4 reveal" data-tilt>
+        <span class="card-tag">Per-App Rules</span>
+        <h3>Per-App Overrides</h3>
+        <p>Customize scroll speed, direction, or native pass-through per app — plus instant Gaming Mode toggle so games always get raw input.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SMOOTH SCROLLING + INTERACTIVE RUBBER-BAND DEMO -->
+  <section class="section" id="scrolling">
+    <div class="reveal">
+      <div class="eyebrow">Scrolling. Smooth As Butter.</div>
+      <h2 class="sec-title">Real elastic rubber-banding. Zero kernel driver.</h2>
+      <p class="sec-lead">
+        Instead of choppy legacy wheel ticks, WinMouseFix streams <strong>120 Hz two-finger Precision Touchpad frames</strong> through Windows 11's built-in Synthetic Touchpad API — complete with taut boundary stretch, smooth snap-back, and instant momentum arrest.
+      </p>
+    </div>
+
+    <div class="scroll-demo-wrap reveal">
+      <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
+        <div>
+          <div class="preset-tabs" role="tablist">
+            <button class="preset-tab active" data-preset="high" type="button">High</button>
+            <button class="preset-tab" data-preset="regular" type="button">Regular</button>
+            <button class="preset-tab" data-preset="off" type="button">Off</button>
+          </div>
+          <h3 id="presetTitle">Smoothness: High</h3>
+          <p id="presetDesc" style="margin-top:8px;">
+            Incredibly fluid trackpad-like momentum with genuine elastic bounce at the top and bottom of pages. Catch your free-spin wheel or reverse direction to stop inertia instantly.
+          </p>
+        </div>
+
+        <div style="margin-top:24px;padding-top:18px;border-top:1px solid var(--border);display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div>
+            <div style="font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;">Report Rate</div>
+            <div style="font-size:20px;font-weight:700;color:var(--text);">120 Hz QPC</div>
+          </div>
+          <div>
+            <div style="font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;">Driver Required</div>
+            <div style="font-size:20px;font-weight:700;color:var(--green);">None (Win 11)</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rb-playground" id="rbBox" title="Scroll with your wheel or drag to test elastic rubber-band physics">
+        <div class="rb-header">
+          <span>Interactive Physics Preview</span>
+          <span class="rb-badge" id="rbReadout">stretch: 0 px</span>
+        </div>
+        <div class="rb-list" id="rbList">
+          <div class="rb-item"><span>📁 Documents</span><span>42 items</span></div>
+          <div class="rb-item"><span>📁 Downloads</span><span>128 items</span></div>
+          <div class="rb-item"><span>🌀 120 Hz Precision Touchpad Stream</span><span>active</span></div>
+          <div class="rb-item"><span>🧲 Elastic Rubber-Band Boundary Hold</span><span>taut</span></div>
+          <div class="rb-item"><span>🛑 Free-Spin Momentum Arrest</span><span>instant</span></div>
+          <div class="rb-item"><span>🎯 Signed-16-Bit-Safe 320 mm Space</span><span>zero wrap</span></div>
+          <div class="rb-item"><span>🔄 Dual-Channel SHA-256 Auto-Updater</span><span>v1.0.3</span></div>
+          <div class="rb-item"><span>✨ Try scrolling past the top or bottom!</span><span>bounce</span></div>
+        </div>
+        <div class="rb-hint">Scroll or drag inside to test elastic rubber-band</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- INSTALL & CREDITS -->
+  <section class="section" id="install">
+    <div class="reveal">
+      <div class="eyebrow">Get Started</div>
+      <h2 class="sec-title">Up and running in 30 seconds.</h2>
+      <p class="sec-lead">No Test Signing, no reboot, and no bloated background services — plus built-in SHA-256 verified auto-updates.</p>
+    </div>
+
+    <div class="steps reveal">
+      <div class="step">
+        <div class="step-num">1</div>
+        <div class="step-body">
+          <h4>Download and run WinMouseFix-1.0.3-Windows-Setup.exe</h4>
+          <p>If Windows SmartScreen prompts on this indie open-source build, click <code>More info</code> → <code>Run anyway</code>.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <div class="step-body">
+          <h4>Zero-Driver Setup on Windows 11</h4>
+          <p>Uses Windows 11 24H2+/25H2+'s built-in Synthetic Touchpad API automatically. Optional virtual driver backends are included if you ever want them.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <div class="step-body">
+          <h4>Customize &amp; Stay Up to Date</h4>
+          <p>Open <b>WinMouseFix</b> from the system tray to dial in smoothness, speed, and button gestures. Auto-updates check <code>https://winmousefix.its.here.now/appcast.json</code> automatically.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="credit-card reveal">
+      <div>
+        <h3>Inspired by Mac Mouse Fix by Noah Nuebling</h3>
+        <p>
+          WinMouseFix is a free, open-source Windows port deeply inspired by the design, scroll physics, and craft of
+          <a href="https://macmousefix.com/" target="_blank" rel="noopener">Mac Mouse Fix</a> created by
+          <a href="https://github.com/noah-nuebling/mac-mouse-fix" target="_blank" rel="noopener">Noah Nuebling</a>.
+          If you also use a Mac, go support Noah's original app!
+        </p>
+      </div>
+      <a class="btn-secondary" href="https://macmousefix.com/" target="_blank" rel="noopener">
+        Visit macmousefix.com ↗
+      </a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div>
+    WinMouseFix v1.0.3 ·
+    <a href="https://github.com/miguelAngelo1999/WinMouseFix" target="_blank" rel="noopener">GitHub</a> ·
+    <a href="./appcast.json">Appcast (Stable)</a> ·
+    <a href="./appcast-beta.json">Appcast (Beta)</a> ·
+    Credit to <a href="https://github.com/noah-nuebling/mac-mouse-fix" target="_blank" rel="noopener">Noah Nuebling / Mac Mouse Fix</a>
+  </div>
+  <div class="hash-line">SHA-256: 4ba5fb44a36ed6e1f593ee1667fb67be646cf37251584713ad01898700743f89</div>
+</footer>
+
+<script>
+(function () {
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // 1. Scroll-driven multi-layer parallax + morph headline
+  var parallaxEls = Array.prototype.slice.call(document.querySelectorAll('[data-parallax]'));
+  var morphEl = document.getElementById('morphHeadline');
+  var rafPending = false;
+
+  function updateParallax() {
+    rafPending = false;
+    if (reduced) return;
+    var sy = window.scrollY || window.pageYOffset || 0;
+    for (var i = 0; i < parallaxEls.length; i++) {
+      var el = parallaxEls[i];
+      var speed = parseFloat(el.getAttribute('data-parallax')) || 0;
+      el.style.transform = 'translate3d(0,' + (sy * speed).toFixed(1) + 'px,0)';
+    }
+    if (morphEl) {
+      var r = morphEl.getBoundingClientRect();
+      var vh = window.innerHeight || 800;
+      var prog = Math.max(0, Math.min(1, (vh * 0.78 - r.top) / (vh * 0.35)));
+      morphEl.style.setProperty('--strike', prog > 0.35 ? '1' : '0');
+      morphEl.style.setProperty('--new-op', (0.35 + prog * 0.65).toFixed(3));
+      morphEl.style.setProperty('--new-y', ((1 - prog) * 10).toFixed(1) + 'px');
+      morphEl.style.setProperty('--new-sc', (0.95 + prog * 0.05).toFixed(3));
+    }
+  }
+
+  window.addEventListener('scroll', function () {
+    if (!rafPending) {
+      rafPending = true;
+      requestAnimationFrame(updateParallax);
+    }
+  }, { passive: true });
+  updateParallax();
+
+  // 2. Hero 3D icon tilt + Bento hover spotlight
+  var heroIcon = document.getElementById('heroIcon');
+  if (heroIcon && !reduced) {
+    window.addEventListener('mousemove', function (e) {
+      var cx = window.innerWidth / 2;
+      var cy = 260;
+      var rx = Math.max(-14, Math.min(14, (cy - e.clientY) / 28));
+      var ry = Math.max(-14, Math.min(14, (e.clientX - cx) / 36));
+      heroIcon.style.transform = 'rotateX(' + rx.toFixed(2) + 'deg) rotateY(' + ry.toFixed(2) + 'deg)';
+    }, { passive: true });
+  }
+
+  var cards = document.querySelectorAll('.card');
+  for (var c = 0; c < cards.length; c++) {
+    (function (card) {
+      card.addEventListener('mousemove', function (e) {
+        var r = card.getBoundingClientRect();
+        card.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+        card.style.setProperty('--my', (e.clientY - r.top) + 'px');
+      }, { passive: true });
+    })(cards[c]);
+  }
+
+  // 3. Scroll reveal observer
+  var reveals = document.querySelectorAll('.reveal');
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('in');
+          io.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.12 });
+    reveals.forEach(function (el) { io.observe(el); });
+  } else {
+    reveals.forEach(function (el) { el.classList.add('in'); });
+  }
+
+  // 4. Interactive Smoothness + Elastic Rubber-Band Playground
+  var presets = {
+    high: {
+      title: 'Smoothness: High',
+      desc: 'Incredibly fluid trackpad-like momentum with genuine elastic bounce at the top and bottom of pages. Catch your free-spin wheel or reverse direction to stop inertia instantly.',
+      friction: 0.92,
+      spring: 0.14,
+      bounce: true
+    },
+    regular: {
+      title: 'Smoothness: Regular',
+      desc: 'Snappy, highly responsive momentum that feels like directly pushing the page with your finger — crisp settling with subtle elastic feedback.',
+      friction: 0.80,
+      spring: 0.24,
+      bounce: true
+    },
+    off: {
+      title: 'Smoothness: Off',
+      desc: 'Direct, zero-inertia scrolling with consistent line stepping and instant stop — ideal for precision CAD or retro feel.',
+      friction: 0.35,
+      spring: 0.55,
+      bounce: false
+    }
+  };
+  var activePreset = presets.high;
+  var tabs = document.querySelectorAll('.preset-tab');
+  tabs.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      tabs.forEach(function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      activePreset = presets[btn.dataset.preset] || presets.high;
+      document.getElementById('presetTitle').textContent = activePreset.title;
+      document.getElementById('presetDesc').textContent = activePreset.desc;
+    });
+  });
+
+  var rbBox = document.getElementById('rbBox');
+  var rbList = document.getElementById('rbList');
+  var rbReadout = document.getElementById('rbReadout');
+  var y = 0, vy = 0, dragging = false, lastY = 0;
+
+  function maxScroll() {
+    return Math.max(0, rbList.scrollHeight - (rbBox.clientHeight - 42));
+  }
+
+  rbBox.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    var mult = activePreset === presets.off ? 0.55 : (activePreset === presets.regular ? 0.42 : 0.32);
+    vy -= e.deltaY * mult;
+  }, { passive: false });
+
+  rbBox.addEventListener('pointerdown', function (e) {
+    dragging = true;
+    lastY = e.clientY;
+    vy = 0;
+    rbBox.setPointerCapture(e.pointerId);
+  });
+  rbBox.addEventListener('pointermove', function (e) {
+    if (!dragging) return;
+    var dy = e.clientY - lastY;
+    lastY = e.clientY;
+    var minY = -maxScroll();
+    if (y > 0 || y < minY) dy *= 0.38;
+    y += dy;
+    vy = dy * 0.7;
+  });
+  rbBox.addEventListener('pointerup', function () { dragging = false; });
+  rbBox.addEventListener('pointercancel', function () { dragging = false; });
+
+  function tickRb() {
+    var minY = -maxScroll();
+    if (!dragging) {
+      y += vy;
+      vy *= activePreset.friction;
+      if (Math.abs(vy) < 0.05) vy = 0;
+
+      if (y > 0) {
+        if (!activePreset.bounce) { y = 0; vy = 0; }
+        else { vy -= y * activePreset.spring; vy *= 0.76; if (y < 0.3 && Math.abs(vy) < 0.3) { y = 0; vy = 0; } }
+      } else if (y < minY) {
+        if (!activePreset.bounce) { y = minY; vy = 0; }
+        else { var ov = y - minY; vy -= ov * activePreset.spring; vy *= 0.76; if (Math.abs(ov) < 0.3 && Math.abs(vy) < 0.3) { y = minY; vy = 0; } }
+      }
+      if (y > 90) { y = 90; vy = 0; }
+      if (y < minY - 90) { y = minY - 90; vy = 0; }
+    }
+    rbList.style.transform = 'translate3d(0,' + y.toFixed(1) + 'px,0)';
+    var stretch = y > 0 ? y : (y < minY ? (minY - y) : 0);
+    rbReadout.textContent = stretch > 0.5 ? ('rubber-band: ' + Math.round(stretch) + ' px') : 'stretch: 0 px';
+    requestAnimationFrame(tickRb);
+  }
+  requestAnimationFrame(tickRb);
+})();
+</script>
 </body>
 </html>
