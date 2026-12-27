@@ -7,10 +7,10 @@
 
 ## Download
 
-- **Website & Installer:** https://win-mouse-fix.lux.here.now/
+- **Website & Installer:** https://winmousefix.its.here.now/
 - **Auto-Updater Feeds:**
-  - Stable: `https://win-mouse-fix.lux.here.now/appcast.json`
-  - Beta: `https://win-mouse-fix.lux.here.now/appcast-beta.json`
+  - Stable: `https://winmousefix.its.here.now/appcast.json`
+  - Beta: `https://winmousefix.its.here.now/appcast-beta.json`
 
 ## Key Features
 
@@ -24,7 +24,7 @@
 
 - `mmf-win-bridge/` — Main Windows C# tray/bridge app, WebView2 settings UI, 120 Hz scroll physics engine (`PtpScrollSession.cs`, `ScrollAnalyzer.cs`, `SmoothWheelSession.cs`), Logitech HID++ driver, and `AutoUpdater.cs`.
 - `installer/` — Inno Setup 6 script (`setup.iss`), Windows build script (`build_installer.ps1`), release pipeline (`release_windows.sh`), and `appcast.json` / `appcast-beta.json`.
-- `release-site/` — Static download page (`index.html`) published to `https://win-mouse-fix.lux.here.now/`.
+- `release-site/` — Static download page (`index.html`) published to `https://winmousefix.its.here.now/`.
 - `mmf-qa-suite/` — Automated end-to-end hardware-grade QA suite using `MmfVhfMouse` + GDI visual rubber-band verification.
 - `vhf-ptp/` & `vhf-mouse/` — Optional KMDF+VHF virtual HID drivers (Touchpad & QA Mouse).
 

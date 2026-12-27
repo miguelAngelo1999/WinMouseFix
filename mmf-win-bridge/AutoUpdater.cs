@@ -186,8 +186,8 @@ namespace MmfWinBridge
     /// </summary>
     public sealed class AutoUpdater : IDisposable
     {
-        public const string DefaultStableFeedUrl = "https://win-mouse-fix.lux.here.now/appcast.json";
-        public const string DefaultBetaFeedUrl = "https://win-mouse-fix.lux.here.now/appcast-beta.json";
+        public const string DefaultStableFeedUrl = "https://winmousefix.its.here.now/appcast.json";
+        public const string DefaultBetaFeedUrl = "https://winmousefix.its.here.now/appcast-beta.json";
         public const int CheckIntervalMs = 2 * 60 * 60 * 1000;
         public const int InitialCheckDelayMs = 15 * 1000;
         public const long RemoteMinInstallerBytes = 1024L * 1024L;

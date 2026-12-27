@@ -1,9 +1,9 @@
 {
-  "version": "1.0.2",
+  "version": "1.0.3",
   "channel": "stable",
-  "publishedAt": "2026-12-27T17:23:57Z",
-  "notes": "Boundary-aware taut rubber-band hold (zero jitter/oscillation when spinning fast into top/bottom edges while keeping full-speed infinite scrolling in long folders) + smooth Mission Control taskbar & background fade on fast triggers.",
-  "releaseNotes": "Boundary-aware taut rubber-band hold (zero jitter/oscillation when spinning fast into top/bottom edges while keeping full-speed infinite scrolling in long folders) + smooth Mission Control taskbar & background fade on fast triggers.",
+  "publishedAt": "2026-12-27T18:38:08Z",
+  "notes": "Migrated WinMouseFix website & auto-updater feeds to https://winmousefix.its.here.now/ with taut rubber-band boundary hold, signed-16-bit-safe 320x320mm PTP scrolling, and smooth Mission Control fades.",
+  "releaseNotes": "Migrated WinMouseFix website & auto-updater feeds to https://winmousefix.its.here.now/ with taut rubber-band boundary hold, signed-16-bit-safe 320x320mm PTP scrolling, and smooth Mission Control fades.",
   "macOS": {
     "version": "",
     "url": "",
@@ -11,10 +11,10 @@
     "size": 0
   },
   "windows": {
-    "version": "1.0.2",
-    "url": "https://win-mouse-fix.lux.here.now/WinMouseFix-1.0.2-Windows-Setup.exe",
-    "sha256": "e41af35e6c9382fef526c99945f16252b0fa40eb773e9dcdf28049d1ce15a923",
-    "size": 2839175,
+    "version": "1.0.3",
+    "url": "https://winmousefix.its.here.now/WinMouseFix-1.0.3-Windows-Setup.exe",
+    "sha256": "4ba5fb44a36ed6e1f593ee1667fb67be646cf37251584713ad01898700743f89",
+    "size": 2839085,
     "arm64Url": "",
     "arm64Sha256": ""
   }
