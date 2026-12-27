@@ -203,6 +203,19 @@ h1,h2,h3{letter-spacing:-.02em;line-height:1.04;font-weight:700}
 .attrib h4{font-size:15px;margin-bottom:8px;display:flex;align-items:center;gap:9px}
 .attrib p{color:var(--ink-dim);font-size:14px}
 .attrib a{color:var(--cyan);border-bottom:1px solid rgba(69,214,255,.3)}
+/* companion app cross-link */
+.companion{position:relative;border:1px solid rgba(45,212,191,.28);border-radius:var(--radius-lg);padding:clamp(26px,4vw,40px);background:linear-gradient(150deg,rgba(16,185,129,.09),rgba(45,212,191,.05),var(--glass));overflow:hidden}
+.companion::before{content:"";position:absolute;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,rgba(45,212,191,.22),transparent 68%);top:-40%;right:-8%;pointer-events:none;filter:blur(8px)}
+.companion::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 60px rgba(16,185,129,.08)}
+.companion-grid{position:relative;z-index:1;display:grid;grid-template-columns:auto 1fr auto;gap:clamp(18px,3vw,34px);align-items:center}
+.companion-icon{width:60px;height:60px;border-radius:16px;display:grid;place-items:center;background:linear-gradient(145deg,rgba(16,185,129,.22),rgba(45,212,191,.14));border:1px solid rgba(45,212,191,.32);box-shadow:0 10px 30px rgba(16,185,129,.22);flex:none}
+.companion .eyebrow{color:#5eead4;border-color:rgba(45,212,191,.3);background:rgba(45,212,191,.08)}
+.companion .eyebrow .dot{background:#2dd4bf;box-shadow:0 0 12px #2dd4bf}
+.companion h3{font-size:clamp(20px,2.6vw,28px);margin-top:14px}
+.companion p{color:var(--ink-dim);font-size:14.5px;margin-top:10px;max-width:64ch}
+.companion .btn-companion{display:inline-flex;align-items:center;gap:10px;font-weight:600;font-size:15px;padding:14px 22px;border-radius:14px;white-space:nowrap;background:linear-gradient(145deg,#10b981,#2dd4bf);color:#042f28;box-shadow:0 12px 34px rgba(16,185,129,.42);transition:transform .25s var(--ease),box-shadow .25s}
+.companion .btn-companion:hover{transform:translateY(-2px);box-shadow:0 18px 44px rgba(45,212,191,.55)}
+@media (max-width:760px){.companion-grid{grid-template-columns:1fr;text-align:left}.companion .btn-companion{justify-content:center;width:100%}}
 footer{border-top:1px solid var(--line);padding:40px 0 60px;margin-top:40px}
 .foot-in{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:center;color:var(--ink-mute);font-size:13px}
 .foot-links{display:flex;flex-wrap:wrap;gap:16px}
@@ -452,6 +465,22 @@ footer{border-top:1px solid var(--line);padding:40px 0 60px;margin-top:40px}
   </div>
 </section>
 
+<section class="wrap" aria-labelledby="companion-h" style="padding:clamp(20px,4vh,48px) 0">
+  <div class="companion">
+    <div class="companion-grid">
+      <span class="companion-icon" aria-hidden="true">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none"><rect x="2.5" y="4.5" width="19" height="15" rx="3" stroke="#2dd4bf" stroke-width="1.6"/><path d="M12 4.5v15" stroke="#5eead4" stroke-width="1.4"/><circle cx="7" cy="9" r="1.4" fill="#2dd4bf"/><circle cx="7" cy="14.6" r="1.4" fill="#5eead4"/><circle cx="17" cy="9" r="1.4" fill="#5eead4"/><circle cx="17" cy="14.6" r="1.4" fill="#2dd4bf"/></svg>
+      </span>
+      <div>
+        <span class="eyebrow"><span class="dot"></span>Companion App</span>
+        <h3 id="companion-h">Revamping your trackpad instead?</h3>
+        <p>Meet WinTrackpadFix — 100% driverless Precision Touchpad gestures for Windows 11: continuous volume &amp; brightness rotation knob, Three-Finger Drag, 1:1 Mission Control &amp; App Exposé, and Virtual Desktop swipes.</p>
+      </div>
+      <a class="btn-companion" href="https://wintrackpadfix.its.here.now/" target="_blank" rel="noopener">Try WinTrackpadFix →</a>
+    </div>
+  </div>
+</section>
+
 <section class="pad wrap" id="install" aria-labelledby="dl-h">
   <div class="dl-card">
     <div class="dl-grid">
@@ -497,6 +526,7 @@ footer{border-top:1px solid var(--line);padding:40px 0 60px;margin-top:40px}
       <a href="https://github.com/miguelAngelo1999/WinMouseFix" target="_blank" rel="noopener">GitHub</a>
       <a href="./appcast.json">Appcast (Stable)</a>
       <a href="./appcast-beta.json">Appcast (Beta)</a>
+      <a href="https://wintrackpadfix.its.here.now/" target="_blank" rel="noopener">WinTrackpadFix</a>
       <a href="https://macmousefix.com/" target="_blank" rel="noopener">Mac Mouse Fix</a>
     </nav>
   </div>
