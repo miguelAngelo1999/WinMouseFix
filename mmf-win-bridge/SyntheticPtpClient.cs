@@ -24,8 +24,8 @@ namespace MmfWinBridge
         private const uint POINTER_FEEDBACK_NONE = 3;
         private const uint SDCO_PHYSICAL_SIZE = 0x1;
         private const uint SDCO_TOUCHPAD_GESTURE_ONLY = 0x2;
-        private const uint DEVICE_WIDTH_HIMETRIC = 200000;
-        private const uint DEVICE_HEIGHT_HIMETRIC = 200000;
+        private const uint DEVICE_WIDTH_HIMETRIC = 32000;
+        private const uint DEVICE_HEIGHT_HIMETRIC = 32000;
         private const int MaxContacts = 5;
         private const uint TA_INERTIA_STOP = 9;
         private const int OrdinalCreateSyntheticPointerDevice2 = 2690;
@@ -41,8 +41,8 @@ namespace MmfWinBridge
         private const uint POINTER_FLAG_UPDATE = 0x00020000;
         private const uint POINTER_FLAG_UP = 0x00040000;
 
-        private const double LogicalToHimetricX = (double)DEVICE_WIDTH_HIMETRIC / (double)VhfPtpClient.MaxX;
-        private const double LogicalToHimetricY = (double)DEVICE_HEIGHT_HIMETRIC / (double)VhfPtpClient.MaxY;
+        private const double LogicalToHimetricX = 1.0 / VhfPtpClient.LogicalXPerHimetric;
+        private const double LogicalToHimetricY = 1.0 / VhfPtpClient.LogicalYPerHimetric;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct POINT

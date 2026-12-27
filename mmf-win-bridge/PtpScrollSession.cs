@@ -32,22 +32,25 @@ namespace MmfWinBridge
         //   X: 0..200000 (2000 mm @ 16 counts/mm = 406.4 DPI = 0.16 HID counts/himetric)
         //   Y: 0..200000 (2000 mm @ 16 counts/mm = 406.4 DPI = 0.16 HID counts/himetric)
         // Logical coordinates stay strictly <= 32000 (signed-16-bit safe for every app).
-        // All scroll physics (ScrollAnalyzer, MaxVel, DragCurve, pos, vel, _targetX, _targetY)
-        // remain strictly in 0.01 mm physical units so scroll feel is 100% symmetric while a
-        // single unbroken vertical or horizontal stroke spans >= 1,500 mm (~3.75+ s at 400 mm/s)
-        // with ZERO mid-spin clutch lifts or edge curtain hits.
-        private const int CenterX = 100000;
-        private const int CenterY = 100000;
+        // Signed-16-bit-safe physical touchpad space in exact 0.01 mm (himetric) units:
+        //   X: 0..32000 (320 mm), Y: 0..32000 (320 mm)
+        // Keeping BOTH logical HID counts AND physical himetric coordinates strictly
+        // <= 32000 (<= 0x7D00 < 0x8000) prevents Windows' 16-bit signed coordinate
+        // wrap in DirectUIHWND / UIItemsView (File Explorer) and legacy Win32 controls,
+        // which previously wrapped from -32768 to +32767 at 163,840 (0x28000) when the
+        // virtual pad was 200,000 himetric (2000 mm).
+        private const int CenterX = 16000;
+        private const int CenterY = 16000;
         // Two fingers sit 16 mm apart on X (1600 himetric -> 256 HID counts @ 16 counts/mm,
         // a clean margin above Windows' 10 mm minimum-separation aliasing threshold).
         private const int FingerSepHimetric = 1600;
-        // Fingers pan inside [25 mm .. 1975 mm] on both Y and X (staying well clear of
-        // Windows' 10-15 mm palm-rejection edge curtains on all four sides: with
-        // FingerSepHimetric/2 = 800 = 8 mm, x1 >= 17 mm and x2 <= 1983 mm -> 17 mm palm margin).
-        private const int PadMinY = 2500;
-        private const int PadMaxY = 197500;
-        private const int PadMinX = 2500;
-        private const int PadMaxX = 197500;
+        // Fingers pan inside [20 mm .. 300 mm] on both Y and X (staying clear of
+        // Windows' 10-12 mm palm-rejection edge curtains on all four sides: with
+        // FingerSepHimetric/2 = 800 = 8 mm, x1 >= 12 mm and x2 <= 308 mm).
+        private const int PadMinY = 2000;
+        private const int PadMaxY = 30000;
+        private const int PadMinX = 2000;
+        private const int PadMaxX = 30000;
         // Edge headroom reserved for a clean, velocity-preserving ballistic exit
         // step on lift. Active scrolling clamps inside [ActiveMin..ActiveMax],
         // keeping 250 units (2.5 mm) of physical pad space so lifting while
@@ -57,23 +60,16 @@ namespace MmfWinBridge
         private const int ActiveMaxY = PadMaxY - EdgeHeadroom;
         private const int ActiveMinX = PadMinX + EdgeHeadroom;
         private const int ActiveMaxX = PadMaxX - EdgeHeadroom;
-        // Seamless velocity-preserving mid-spin clutch thresholds in physical 0.01 mm units.
-        // Initial Y and X touchdowns are biased away from the travel direction so Stroke 1
-        // gets >= 1,500 mm (171,350 himetric = ~4.28 s unbroken at MaxVel=40,000) while
-        // keeping ~21,350 himetric (213.5 mm) of immediate reverse headroom on BOTH axes.
-        // If a spin ever exceeds ~4.2 s, ClutchStart re-touches near the opposite safe side
-        // (~181,350 himetric = ~4.53 s+).
-        // Initial Y touchdowns now match X: 171,350 himetric (~1.71 m) forward headroom
-        // plus 21,350 himetric (213.5 mm) immediate reverse headroom, eliminating the
-        // S14 mid-spin [CLUTCH] while keeping quick back-and-forth scrolls clutch-free.
-        private const double StartBiasHiY = 175000.0;
-        private const double StartBiasLoY = 25000.0;
-        private const double StartBiasHiX = 175000.0;
-        private const double StartBiasLoX = 25000.0;
-        private const double ClutchStartHiY = 185000.0;
-        private const double ClutchStartLoY = 15000.0;
-        private const double ClutchStartHiX = 185000.0;
-        private const double ClutchStartLoX = 15000.0;
+        // Initial touchdown biased away from scroll direction (~257.5 mm forward travel,
+        // ~20 mm immediate reverse room, strictly inside [0..32000] signed-16-bit safe).
+        private const double StartBiasHiY = 28000.0;
+        private const double StartBiasLoY = 4000.0;
+        private const double StartBiasHiX = 28000.0;
+        private const double StartBiasLoX = 4000.0;
+        private const double ClutchStartHiY = 28500.0;
+        private const double ClutchStartLoY = 3500.0;
+        private const double ClutchStartHiX = 28500.0;
+        private const double ClutchStartLoX = 3500.0;
         // Trigger mid-spin clutch BEFORE touching ActiveMin/ActiveMax so the
         // spring cruises straight through at full velocity and emits a clean
         // ~625-unit ballistic exit step completely inside [PadMin..PadMax].
@@ -201,11 +197,11 @@ namespace MmfWinBridge
         // initial scroll direction, so a scroll gets the WHOLE pad height as
         // continuous travel and can press hard against the far edge (rubber-band)
         // before it would ever run out of pad.
-        private const double EdgeStartHiY = 197500.0; // scroll-up starts near top edge
-        private const double EdgeStartLoY = 2500.0;   // scroll-down starts near bottom
-        // Horizontal edge-start, symmetric with Y on the 2,000 x 2,000 mm pad.
-        private const double EdgeStartHiX = 197500.0; // scroll-right
-        private const double EdgeStartLoX = 2500.0;   // scroll-left
+        private const double EdgeStartHiY = 30000.0; // scroll-up starts near top edge
+        private const double EdgeStartLoY = 2000.0;  // scroll-down starts near bottom
+        // Horizontal edge-start, symmetric with Y on the 320 x 320 mm signed-16-bit-safe pad.
+        private const double EdgeStartHiX = 30000.0; // scroll-right
+        private const double EdgeStartLoX = 2000.0;  // scroll-left
         // QPC dt clamp (seconds): cap spring integration dt at 16 ms (~2 frames)
         // for numerical stability, while ScanTime receives honest wall-clock elapsed
         // time clamped to [DtMin..ScanDtMax] (2..100 ms) so VM/IOCTL stalls never
@@ -331,21 +327,6 @@ namespace MmfWinBridge
         // into choppy micro-sessions.
         private bool _sawHiResSubNotch;
         private volatile string _lastForegroundApp = "";
-        // Windows 11 DirectUIHWND (File Explorer folder UIItemsView) wraps its
-        // viewport back to 0.00% the instant a single unbroken PTP stroke exceeds
-        // ~11,000 himetric (~110 mm). Capping single-stroke travel to 8,000 himetric
-        // (80 mm, real laptop trackpad height) with seamless clutching preserves
-        // full PTP elastic rubber-banding at top/bottom while preventing the wrap.
-        private const double DirectUiMaxStrokeUnits = 8000.0;
-        private const double DirectUiMaxVel = 14000.0;
-        private const double DirectUiMaxVel2 = 7000.0;
-        private const double DirectUiMaxVel3 = 4500.0;
-        private const double DirectUiBallisticSoftKnee = 6000.0;
-        private const double DirectUiMaxBallisticExitVel = 8500.0;
-        private const long DirectUiClutchLiftGapUsec = 18000;
-        private volatile bool _directUiStrokeCap;
-        private int _directUiConsecStrokes;
-        private long _directUiLastStrokeEndTicks;
 
         // When TrackpadSimulation is off (or Smoothness != High) the release ends
         // cleanly with no long DragCurve tail. This factor shortens the glide
@@ -713,11 +694,6 @@ namespace MmfWinBridge
         public void SetForegroundAppName(string appName)
         {
             _lastForegroundApp = appName ?? "";
-        }
-
-        public void SetDirectUiStrokeCap(bool active)
-        {
-            _directUiStrokeCap = active;
         }
 
         /// <summary>
@@ -1768,10 +1744,9 @@ namespace MmfWinBridge
             {
                 if (_clutchPending)
                 {
-                    double continueFreshMs = _directUiStrokeCap ? (double)IdleLiftMs : ClutchContinueFreshMs;
                     bool newInputAfterClutch = _lastInputTicks > _clutchDecisionTicks;
                     double inputAgeMs = (preStartTick - _lastInputTicks) * 1000.0 / ticksPerSec;
-                    if (!newInputAfterClutch && inputAgeMs > continueFreshMs)
+                    if (!newInputAfterClutch && inputAgeMs > ClutchContinueFreshMs)
                     {
                         _clutchPending = false;
                         _clutchStartY = double.NaN;
@@ -1903,30 +1878,6 @@ namespace MmfWinBridge
             else if (startY > ActiveMaxY) startY = ActiveMaxY;
             if (startX < ActiveMinX) startX = ActiveMinX;
             else if (startX > ActiveMaxX) startX = ActiveMaxX;
-
-            // Track consecutive rapid DirectUIHWND strokes (< 600 ms apart) because
-            // Windows 11 PTP multiplies consecutive-swipe scroll gain (1x -> 2.2x -> 3.8x),
-            // which overflows UIItemsView unless subsequent strokes taper velocity.
-            int directUiStreak = 0;
-            if (_directUiStrokeCap)
-            {
-                long sinceEndMs = _directUiLastStrokeEndTicks > 0
-                    ? (long)((preStartTick - _directUiLastStrokeEndTicks) * 1000.0 / ticksPerSec)
-                    : 9999L;
-                if (sinceEndMs >= 0 && sinceEndMs < 600)
-                {
-                    _directUiConsecStrokes++;
-                }
-                else
-                {
-                    _directUiConsecStrokes = 0;
-                }
-                directUiStreak = _directUiConsecStrokes;
-            }
-            else
-            {
-                _directUiConsecStrokes = 0;
-            }
 
             if (startInUnits < 0.001) { startInUnits = Math.Abs(startTargetY) + Math.Abs(startTargetX); }
             ScrollDebugLog.LogSessionStart(sid, startY, startX, startTargetY, startTargetX, smoothName, simFlag, arrestName, inertiaVal, ptp.BackendName, _lastForegroundApp);
@@ -2271,25 +2222,17 @@ namespace MmfWinBridge
                 // the UNCLAMPED target inside ClutchTargetUnclampBand so it
                 // cruises through ClutchTriggerMargin at full speed instead of
                 // exponentially braking to 0 before clutching.
-                bool directUiCap = _directUiStrokeCap;
-                double directUiVelLimit = directUiStreak >= 2 ? DirectUiMaxVel3 : (directUiStreak == 1 ? DirectUiMaxVel2 : DirectUiMaxVel);
-                double effVelCap = directUiCap ? Math.Min(strokeVelCap, directUiVelLimit) : strokeVelCap;
-                double strokeMinY = directUiCap ? Math.Max((double)ActiveMinY, startY - DirectUiMaxStrokeUnits) : (double)ActiveMinY;
-                double strokeMaxY = directUiCap ? Math.Min((double)ActiveMaxY, startY + DirectUiMaxStrokeUnits) : (double)ActiveMaxY;
-                double strokeMinX = directUiCap ? Math.Max((double)ActiveMinX, startX - DirectUiMaxStrokeUnits) : (double)ActiveMinX;
-                double strokeMaxX = directUiCap ? Math.Min((double)ActiveMaxX, startX + DirectUiMaxStrokeUnits) : (double)ActiveMaxX;
-
                 double clampedTarget = target;
-                if (clampedTarget < strokeMinY) clampedTarget = strokeMinY;
-                else if (clampedTarget > strokeMaxY) clampedTarget = strokeMaxY;
+                if (clampedTarget < ActiveMinY) clampedTarget = ActiveMinY;
+                else if (clampedTarget > ActiveMaxY) clampedTarget = ActiveMaxY;
                 double clampedTargetX = targetX;
-                if (clampedTargetX < strokeMinX) clampedTargetX = strokeMinX;
-                else if (clampedTargetX > strokeMaxX) clampedTargetX = strokeMaxX;
+                if (clampedTargetX < ActiveMinX) clampedTargetX = ActiveMinX;
+                else if (clampedTargetX > ActiveMaxX) clampedTargetX = ActiveMaxX;
 
-                bool keepCruiseY = recent && ((target < strokeMinY && pos < strokeMinY + ClutchTargetUnclampBand)
-                                           || (target > strokeMaxY && pos > strokeMaxY - ClutchTargetUnclampBand));
-                bool keepCruiseX = recent && ((targetX < strokeMinX && posX < strokeMinX + ClutchTargetUnclampBand)
-                                           || (targetX > strokeMaxX && posX > strokeMaxX - ClutchTargetUnclampBand));
+                bool keepCruiseY = recent && ((target < ActiveMinY && pos < ActiveMinY + ClutchTargetUnclampBand)
+                                           || (target > ActiveMaxY && pos > ActiveMaxY - ClutchTargetUnclampBand));
+                bool keepCruiseX = recent && ((targetX < ActiveMinX && posX < ActiveMinX + ClutchTargetUnclampBand)
+                                           || (targetX > ActiveMaxX && posX > ActiveMaxX - ClutchTargetUnclampBand));
                 double springTargetY = keepCruiseY ? target : clampedTarget;
                 double springTargetX = keepCruiseX ? targetX : clampedTargetX;
 
@@ -2322,14 +2265,14 @@ namespace MmfWinBridge
                         vel *= preBrakeDecay;
                         if (Math.Abs(vel) < SettleVel) vel = 0.0;
                         pos += vel * subDt;
-                        if (pos < strokeMinY) { pos = strokeMinY; if (vel < 0.0) vel = 0.0; }
-                        else if (pos > strokeMaxY) { pos = strokeMaxY; if (vel > 0.0) vel = 0.0; }
+                        if (pos < ActiveMinY) { pos = ActiveMinY; if (vel < 0.0) vel = 0.0; }
+                        else if (pos > ActiveMaxY) { pos = ActiveMaxY; if (vel > 0.0) vel = 0.0; }
 
                         velX *= preBrakeDecay;
                         if (Math.Abs(velX) < SettleVel) velX = 0.0;
                         posX += velX * subDt;
-                        if (posX < strokeMinX) { posX = strokeMinX; if (velX < 0.0) velX = 0.0; }
-                        else if (posX > strokeMaxX) { posX = strokeMaxX; if (velX > 0.0) velX = 0.0; }
+                        if (posX < ActiveMinX) { posX = ActiveMinX; if (velX < 0.0) velX = 0.0; }
+                        else if (posX > ActiveMaxX) { posX = ActiveMaxX; if (velX > 0.0) velX = 0.0; }
                         continue;
                     }
 
@@ -2338,22 +2281,22 @@ namespace MmfWinBridge
                     if (vel >= 0.0 && dv > maxSubAccel) dv = maxSubAccel;
                     else if (vel <= 0.0 && dv < -maxSubAccel) dv = -maxSubAccel;
                     vel += dv;
-                    if (vel > effVelCap) vel = effVelCap;
-                    else if (vel < -effVelCap) vel = -effVelCap;
+                    if (vel > strokeVelCap) vel = strokeVelCap;
+                    else if (vel < -strokeVelCap) vel = -strokeVelCap;
                     pos += vel * subDt;
-                    if (pos < strokeMinY) { pos = strokeMinY; if (vel < 0.0) vel = 0.0; }
-                    else if (pos > strokeMaxY) { pos = strokeMaxY; if (vel > 0.0) vel = 0.0; }
+                    if (pos < ActiveMinY) { pos = ActiveMinY; if (vel < 0.0) vel = 0.0; }
+                    else if (pos > ActiveMaxY) { pos = ActiveMaxY; if (vel > 0.0) vel = 0.0; }
 
                     double aX = w * w * (springTargetX - posX) - 2.0 * w * velX;
                     double dvX = aX * subDt;
                     if (velX >= 0.0 && dvX > maxSubAccel) dvX = maxSubAccel;
                     else if (velX <= 0.0 && dvX < -maxSubAccel) dvX = -maxSubAccel;
                     velX += dvX;
-                    if (velX > effVelCap) velX = effVelCap;
-                    else if (velX < -effVelCap) velX = -effVelCap;
+                    if (velX > strokeVelCap) velX = strokeVelCap;
+                    else if (velX < -strokeVelCap) velX = -strokeVelCap;
                     posX += velX * subDt;
-                    if (posX < strokeMinX) { posX = strokeMinX; if (velX < 0.0) velX = 0.0; }
-                    else if (posX > strokeMaxX) { posX = strokeMaxX; if (velX > 0.0) velX = 0.0; }
+                    if (posX < ActiveMinX) { posX = ActiveMinX; if (velX < 0.0) velX = 0.0; }
+                    else if (posX > ActiveMaxX) { posX = ActiveMaxX; if (velX > 0.0) velX = 0.0; }
                 }
                 double step = pos - frameStartPos;
                 double stepX = posX - frameStartPosX;
@@ -2497,14 +2440,6 @@ namespace MmfWinBridge
                 bool clutchYUp = clutchDwellOk && clutchFresh && pos >= ActiveMaxY - ClutchTriggerMargin && remYNow >= ClutchMinBacklog;
                 bool clutchXLeft = clutchDwellOk && clutchFresh && posX <= ActiveMinX + ClutchTriggerMargin && remXNow <= -ClutchMinBacklog;
                 bool clutchXRight = clutchDwellOk && clutchFresh && posX >= ActiveMaxX - ClutchTriggerMargin && remXNow >= ClutchMinBacklog;
-                bool duiYDown = directUiCap && clutchFresh && (startY - pos) >= (DirectUiMaxStrokeUnits - 250.0) && remYNow <= -ClutchMinBacklog;
-                bool duiYUp = directUiCap && clutchFresh && (pos - startY) >= (DirectUiMaxStrokeUnits - 250.0) && remYNow >= ClutchMinBacklog;
-                bool duiXLeft = directUiCap && clutchFresh && (startX - posX) >= (DirectUiMaxStrokeUnits - 250.0) && remXNow <= -ClutchMinBacklog;
-                bool duiXRight = directUiCap && clutchFresh && (posX - startX) >= (DirectUiMaxStrokeUnits - 250.0) && remXNow >= ClutchMinBacklog;
-                clutchYDown |= duiYDown;
-                clutchYUp |= duiYUp;
-                clutchXLeft |= duiXLeft;
-                clutchXRight |= duiXRight;
                 if (clutchYDown || clutchYUp || clutchXLeft || clutchXRight)
                 {
                     double eY = vel;
@@ -2526,27 +2461,13 @@ namespace MmfWinBridge
                     double carryCapRem;
                     double carriedMain;
                     double nextStartY = pos;
-                    if (directUiCap && (duiYDown || duiYUp))
-                    {
-                        if (duiYDown && pos <= ActiveMinY + DirectUiMaxStrokeUnits + 2000.0)
-                            nextStartY = ClutchStartHiY;
-                        else if (duiYUp && pos >= ActiveMaxY - DirectUiMaxStrokeUnits - 2000.0)
-                            nextStartY = ClutchStartLoY;
-                    }
-                    else if (clutchYDown) nextStartY = ClutchStartHiY;
+                    if (clutchYDown) nextStartY = ClutchStartHiY;
                     else if (clutchYUp) nextStartY = ClutchStartLoY;
                     else if (nextStartY < ActiveMinY + 2000.0) nextStartY = ActiveMinY + 2000.0;
                     else if (nextStartY > ActiveMaxY - 2000.0) nextStartY = ActiveMaxY - 2000.0;
 
                     double nextStartX = posX;
-                    if (directUiCap && (duiXLeft || duiXRight))
-                    {
-                        if (duiXLeft && posX <= ActiveMinX + DirectUiMaxStrokeUnits + 2000.0)
-                            nextStartX = ClutchStartHiX;
-                        else if (duiXRight && posX >= ActiveMaxX - DirectUiMaxStrokeUnits - 2000.0)
-                            nextStartX = ClutchStartLoX;
-                    }
-                    else if (clutchXLeft) nextStartX = ClutchStartHiX;
+                    if (clutchXLeft) nextStartX = ClutchStartHiX;
                     else if (clutchXRight) nextStartX = ClutchStartLoX;
                     else if (nextStartX < ActiveMinX + 2000.0) nextStartX = ActiveMinX + 2000.0;
                     else if (nextStartX > ActiveMaxX - 2000.0) nextStartX = ActiveMaxX - 2000.0;
@@ -2593,30 +2514,13 @@ namespace MmfWinBridge
                         double carryX = (clutchXLeft || clutchXRight) ? eX : (Math.Abs(remXNow) >= ClutchMinBacklog ? eX : 0.0);
                         carriedMain = Math.Abs(carryY) >= Math.Abs(carryX) ? carryY : carryX;
 
-                        bool isDirectUiReset = directUiCap && (duiYDown || duiYUp || duiXLeft || duiXRight);
-                        if (isDirectUiReset)
-                        {
-                            // End stroke cleanly with _clutchPending = false so the next
-                            // wheel tick starts a 100% fresh normal PTP stroke (contact IDs
-                            // 0/1 + 2 baseline frames) — prevents UIItemsView from jumping
-                            // to 0.00% on fast sustained spins while keeping full rubber-band.
-                            _clutchPending = false;
-                            _clutchStartY = double.NaN;
-                            _clutchStartX = double.NaN;
-                            _clutchCarryVelY = 0.0;
-                            _clutchCarryVelX = 0.0;
-                            _clutchDecisionTicks = 0;
-                        }
-                        else
-                        {
-                            _clutchPending = true;
-                            _clutchDecisionTicks = nowTick;
-                            _clutchStartY = nextStartY;
-                            _clutchStartX = nextStartX;
-                            _clutchCarryVelY = carryY;
-                            _clutchCarryVelX = carryX;
-                            _clutchCycleCount++;
-                        }
+                        _clutchPending = true;
+                        _clutchDecisionTicks = nowTick;
+                        _clutchStartY = nextStartY;
+                        _clutchStartX = nextStartX;
+                        _clutchCarryVelY = carryY;
+                        _clutchCarryVelX = carryX;
+                        _clutchCycleCount++;
                         SnapshotAndResetInputCountersLocked(out snapRawN, out snapRawMin, out snapRawMax, out snapInRawSum, out snapInUnits);
                         countersSnapshotted = true;
                     }
@@ -2976,12 +2880,6 @@ namespace MmfWinBridge
                             double baseExitX = CompensateBallisticWaitVel(velX, balRecentVelX, idleMs);
                             flingVelY = SoftKneeBallisticExit(CapBallisticVelByRecentInput(baseExitY * inertiaScale, balRecentVelY));
                             flingVelX = SoftKneeBallisticExit(CapBallisticVelByRecentInput(baseExitX * inertiaScale, balRecentVelX));
-                            if (directUiCap)
-                            {
-                                double exitScale = directUiStreak >= 2 ? 0.30 : (directUiStreak == 1 ? 0.50 : 1.0);
-                                flingVelY = SoftKneeTo(flingVelY, DirectUiBallisticSoftKnee * exitScale, DirectUiMaxBallisticExitVel * exitScale);
-                                flingVelX = SoftKneeTo(flingVelX, DirectUiBallisticSoftKnee * exitScale, DirectUiMaxBallisticExitVel * exitScale);
-                            }
                             ballisticRelease = true;
                             releaseMode = "ballistic";
                             liftDecisionInputTicks = lastInTicks;
@@ -3317,15 +3215,12 @@ namespace MmfWinBridge
                 }
             }
 
-            if (_directUiStrokeCap)
-            {
-                QueryPerformanceCounter(out _directUiLastStrokeEndTicks);
-            }
             if (forceLiftForClutch || forceLiftForEdgeWrap)
             {
-                // Brief clean empty gap (~22 ms, or 110 ms on DirectUIHWND so
-                // UIItemsView cleanly closes stroke N before stroke N+1 opens).
-                WaitUsec(timer, (_directUiStrokeCap && forceLiftForClutch) ? DirectUiClutchLiftGapUsec : ClutchLiftGapUsec);
+                // Brief clean empty gap (~22 ms) so Windows DirectManipulation
+                // finishes gesture N cleanly before gesture N+1 opens at the
+                // opposite end with fresh contact IDs and a moving re-touch.
+                WaitUsec(timer, ClutchLiftGapUsec);
             }
 
             double rawMin, rawMax, inRawSum, inUnits, droppedU, outUnits, maxIoMs;

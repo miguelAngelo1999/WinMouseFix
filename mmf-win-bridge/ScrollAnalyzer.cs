@@ -909,7 +909,7 @@ namespace MmfWinBridge
                     " postScaleCap=", MaxPostScaleUnitsPerEvent.ToString("0.#", ci),
                     " hiResEmit=", HiResEmitThreshold.ToString("0.###", ci),
                     " tickMax=", TickIntervalMax.ToString("0.###", ci), "s",
-                    " space=2000x2000mm@0.01mm/unit");
+                    " space=320x320mm@0.01mm/unit");
             }
         }
 

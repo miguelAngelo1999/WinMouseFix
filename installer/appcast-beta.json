@@ -1,9 +1,9 @@
 {
-  "version": "1.0.0",
+  "version": "1.0.1",
   "channel": "beta",
-  "publishedAt": "2026-12-27T16:40:20Z",
-  "notes": "Initial driverless Windows 11 release of WinMouseFix (inspired by Mac Mouse Fix by Noah Nuebling) with Synthetic Precision Touchpad scrolling, genuine elastic rubber-banding, jitter-free File Explorer scrolling, smooth inertia, Logitech HID++ button remapping, per-app overrides, and dual-channel auto-updater.",
-  "releaseNotes": "Initial driverless Windows 11 release of WinMouseFix (inspired by Mac Mouse Fix by Noah Nuebling) with Synthetic Precision Touchpad scrolling, genuine elastic rubber-banding, jitter-free File Explorer scrolling, smooth inertia, Logitech HID++ button remapping, per-app overrides, and dual-channel auto-updater.",
+  "publishedAt": "2026-12-27T17:06:36Z",
+  "notes": "Fixed File Explorer fast-scroll jump-to-top and restored full trackpad rubber-banding on driverless Windows 11 by using signed-16-bit-safe 320x320mm physical himetric coordinates (0..32000) across SyntheticTouchpad, MmfVhfPtp, and gestures.",
+  "releaseNotes": "Fixed File Explorer fast-scroll jump-to-top and restored full trackpad rubber-banding on driverless Windows 11 by using signed-16-bit-safe 320x320mm physical himetric coordinates (0..32000) across SyntheticTouchpad, MmfVhfPtp, and gestures.",
   "macOS": {
     "version": "",
     "url": "",
@@ -11,10 +11,10 @@
     "size": 0
   },
   "windows": {
-    "version": "1.0.0",
-    "url": "https://win-mouse-fix.lux.here.now/WinMouseFix-1.0.0-Windows-Setup.exe",
-    "sha256": "fbd98281420aa1476b21639f3a40f8c0de3ae33a11e65128251f9ab43a013ed3",
-    "size": 2838950,
+    "version": "1.0.1",
+    "url": "https://win-mouse-fix.lux.here.now/WinMouseFix-1.0.1-Windows-Setup.exe",
+    "sha256": "f26f057301be2c10136b3c30454ceed2b0db3db0a13842ab1bec283cb0e33ba2",
+    "size": 2838013,
     "arm64Url": "",
     "arm64Sha256": ""
   }

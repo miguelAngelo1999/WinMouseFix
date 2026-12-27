@@ -27,24 +27,27 @@ namespace MmfWinBridge
         // in exact 0.01 mm himetric units and scale via VhfPtpClient.LogicalXPerHimetric /
         // LogicalYPerHimetric (0.16) around (CenterX, CenterY) = (16000, 16000) so physical
         // millimeter sensitivity and thresholds stay 100% identical.
-        private const int CenterX = VhfPtpClient.CenterX;
-        private const int CenterY = VhfPtpClient.CenterY;
-        private const int PhysCenterX = VhfPtpClient.PhysMaxX / 2;
+        // Signed-16-bit-safe 320 x 320 mm physical himetric space (0..32000 <= 32767)
+        // so BOTH MmfVhfPtp and SyntheticTouchpad keep ptHimetricLocation strictly < 32768.
+        private const int PhysCenterX = 16000;
+        private const int PhysCenterY = 16000;
+        private static readonly int CenterX = VhfPtpClient.ToHidX(PhysCenterX);
+        private static readonly int CenterY = VhfPtpClient.ToHidY(PhysCenterY);
 
         // 4-finger Virtual Desktop contact layout (ContactIds 0..3), all in 0.01 mm himetric.
         // Horizontally spaced by 12 mm (1200 himetric -> 192 HID counts @ 16 counts/mm),
-        // centered at PhysCenterX = 100000 (1000 mm), staying >= 25 mm clear of both edges
-        // [2500..197500] with +/-95,700 himetric (+/-957 mm) of unbroken horizontal travel headroom.
+        // centered at PhysCenterX = 16000 (160 mm), staying clear of [1500..30500]
+        // with +/-12,700 himetric (+/-127 mm) of unbroken horizontal travel headroom.
         private const int DesktopFingerCount = 4;
         private const int DesktopFingerSep = 1200;
         private const int DesktopBaseRelX0 = -(DesktopFingerSep * 3) / 2; // -1800 (-18 mm)
         private const int DesktopBaseRelX1 = DesktopBaseRelX0 + DesktopFingerSep; // -600 (-6 mm)
         private const int DesktopBaseRelX2 = DesktopBaseRelX1 + DesktopFingerSep; // +600 (+6 mm)
         private const int DesktopBaseRelX3 = DesktopBaseRelX2 + DesktopFingerSep; // +1800 (+18 mm)
-        private const int DesktopPadMinX = 2500;
-        private const int DesktopPadMaxX = 197500;
-        private const int DesktopMaxOffset = DesktopPadMaxX - (PhysCenterX + DesktopBaseRelX3); // +95700 (+957 mm)
-        private const int DesktopMinOffset = DesktopPadMinX - (PhysCenterX + DesktopBaseRelX0); // -95700 (-957 mm)
+        private const int DesktopPadMinX = 1500;
+        private const int DesktopPadMaxX = 30500;
+        private const int DesktopMaxOffset = DesktopPadMaxX - (PhysCenterX + DesktopBaseRelX3); // +12700 (+127 mm)
+        private const int DesktopMinOffset = DesktopPadMinX - (PhysCenterX + DesktopBaseRelX0); // -12700 (-127 mm)
 
         // Smart commit-vs-cancel thresholds for 1:1 Virtual Desktop release (himetric = 0.01 mm).
         private const double DesktopFlickVelThresholdPx = 350.0;
@@ -62,7 +65,7 @@ namespace MmfWinBridge
         // finger spacing and identical zoom/rotation sensitivity.
         private const int PinchInitialHalfSep = 4000;   // 80 mm total initial separation
         private const int PinchMinHalfSep = 1200;       // 24 mm minimum total separation
-        private const int PinchMaxHalfSep = 95000;      // 1900 mm maximum total separation (+/-950 mm)
+        private const int PinchMaxHalfSep = 14000;      // 280 mm maximum total separation (+/-140 mm, strictly inside 0..32000)
         private const int PinchClutchInHalfSep = 2500;  // re-center biased small when zooming in
         private const int PinchClutchOutHalfSep = 11500;// re-center biased wide when zooming out
         private const int PinchAutoLiftMs = 220;

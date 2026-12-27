@@ -1874,8 +1874,6 @@ namespace MmfWinBridge
             // since the wheel event fired.
             if (_scroll != null && !string.IsNullOrEmpty(entry.AppName))
                 _scroll.SetForegroundAppName(entry.AppName);
-            if (_scroll != null)
-                _scroll.SetDirectUiStrokeCap(entry.IsDirectUiTarget);
 
             // Catch-to-stop any active SmoothPanScroll, RotateZoom, or Media coast
             // when verified real wheel input arrives (non-blocking).
