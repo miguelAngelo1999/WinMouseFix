@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy windows-prototype/{vhf-ptp,mmf-win-bridge} to the Parallels Windows VM
+# Deploy {vhf-ptp,mmf-win-bridge,shared} from the repository root to the Parallels Windows VM
 # using a single fast zip-over-stdin transfer, then verify every file by SHA256.
 #
 # Usage: deploy_to_vm.sh [VM_NAME] [DEST_DIR]
@@ -9,10 +9,10 @@ set -euo pipefail
 
 VM_NAME="${1:-Lux-Tiny11-ARM}"
 DEST_DIR="${2:-C:\\mmf-win-proto}"
-REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-PROTO_DIR="$REPO_ROOT/windows-prototype"
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PROTO_DIR="$REPO_ROOT"
 
-# Files to deploy, as paths relative to windows-prototype/.
+# Files to deploy, as paths relative to the repository root.
 FILES=(
     vhf-ptp/Ioctl.h
     vhf-ptp/HidDescriptor.h
@@ -37,7 +37,8 @@ FILES=(
     mmf-win-bridge/PtpGestureSession.cs
     mmf-win-bridge/MediaControl.cs
     mmf-win-bridge/HudOverlay.cs
-    mmf-win-bridge/ExposeOverlay.cs
+    shared/win-expose-overlay/ExposeOverlay.cs
+    shared/win-expose-overlay/DesktopSwitchOverlay.cs
     mmf-win-bridge/ScrollAnalyzer.cs
     mmf-win-bridge/ScrollDebugLog.cs
     mmf-win-bridge/InputDebugStream.cs
@@ -69,9 +70,6 @@ FILES=(
     assets/app.ico
     assets/mmf-tray-active.ico
     assets/mmf-tray-paused.ico
-    ProbeWindow.cs
-    TouchpadProto.cs
-    KMDF_VHF_SKELETON.md
 )
 
 # --- Guest exec transport -----------------------------------------------------

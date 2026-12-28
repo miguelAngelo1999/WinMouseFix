@@ -79,7 +79,8 @@ foreach ($icoPath in @($appIcon, $trayActiveIcon, $trayPausedIcon)) {
     "PtpGestureSession.cs" `
     "MediaControl.cs" `
     "HudOverlay.cs" `
-    "ExposeOverlay.cs" `
+    "..\shared\win-expose-overlay\ExposeOverlay.cs" `
+    "..\shared\win-expose-overlay\DesktopSwitchOverlay.cs" `
     "ScrollAnalyzer.cs" `
     "ScrollDebugLog.cs" `
     "InputDebugStream.cs" `

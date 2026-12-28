@@ -15,7 +15,7 @@ namespace MmfQaSuite
 {
     public static class QaSuite1Gui
     {
-        private const string SettingsWindowTitle = "Mac Mouse Fix";
+        private const string SettingsWindowTitle = "WinMouseFix";
 
         public static void Run(QaReport report, VhfMouseClient mouse, BridgeProcessManager bridge)
         {

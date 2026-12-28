@@ -1,9 +1,9 @@
 {
-  "version": "1.0.3",
+  "version": "1.0.4",
   "channel": "stable",
-  "publishedAt": "2026-12-27T18:38:08Z",
-  "notes": "Migrated WinMouseFix website & auto-updater feeds to https://winmousefix.its.here.now/ with taut rubber-band boundary hold, signed-16-bit-safe 320x320mm PTP scrolling, and smooth Mission Control fades.",
-  "releaseNotes": "Migrated WinMouseFix website & auto-updater feeds to https://winmousefix.its.here.now/ with taut rubber-band boundary hold, signed-16-bit-safe 320x320mm PTP scrolling, and smooth Mission Control fades.",
+  "publishedAt": "2026-12-28T19:00:55Z",
+  "notes": "Mission Control and App Expose now preserve real Windows 11 taskbar Acrylic blur during fade-out (TbCurtainForm), keep the desktop wallpaper crisp and unblurred at full brightness, use smooth 0.50/0.45 fade ramps with mouse slew clamping, and consume the shared MIT-licensed win-expose-overlay library via git subtree.",
+  "releaseNotes": "Mission Control and App Expose now preserve real Windows 11 taskbar Acrylic blur during fade-out (TbCurtainForm), keep the desktop wallpaper crisp and unblurred at full brightness, use smooth 0.50/0.45 fade ramps with mouse slew clamping, and consume the shared MIT-licensed win-expose-overlay library via git subtree.",
   "macOS": {
     "version": "",
     "url": "",
@@ -11,10 +11,10 @@
     "size": 0
   },
   "windows": {
-    "version": "1.0.3",
-    "url": "https://winmousefix.its.here.now/WinMouseFix-1.0.3-Windows-Setup.exe",
-    "sha256": "4ba5fb44a36ed6e1f593ee1667fb67be646cf37251584713ad01898700743f89",
-    "size": 2839085,
+    "version": "1.0.4",
+    "url": "https://winmousefix.its.here.now/WinMouseFix-1.0.4-Windows-Setup.exe",
+    "sha256": "b464b21fdf059cebd00cea8c0cca3fd72d8250f320ec101bce1aab2f0d9af637",
+    "size": 2844461,
     "arm64Url": "",
     "arm64Sha256": ""
   }

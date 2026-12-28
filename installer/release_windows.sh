@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # release_windows.sh - Build the Mac Mouse Fix Windows Inno Setup installer on
 # the Parallels Windows VM (Lux-Tiny11-ARM), pull the built Setup.exe + .sha256
-# into windows-prototype/installer/dist/, and update appcast.json / appcast-beta.json
+# into installer/dist/, and update appcast.json / appcast-beta.json
 # while preserving all sibling platform entries (e.g. macOS).
 #
 # Mirrors Lux scripts/release_all.sh with zero hardcoded secrets or Drive IDs.
@@ -36,6 +36,7 @@ SKIP_BRIDGE_BUILD="${MMF_SKIP_BRIDGE_BUILD:-0}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROTO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BRIDGE_DIR="$PROTO_DIR/mmf-win-bridge"
+SHARED_OVERLAY_DIR="$PROTO_DIR/shared/win-expose-overlay"
 ASSETS_DIR="$PROTO_DIR/assets"
 DIST_DIR="$SCRIPT_DIR/dist"
 APPCAST_STABLE="$SCRIPT_DIR/appcast.json"
@@ -178,7 +179,7 @@ run_ps_stdin() {
 # 3. Sync bridge sources + installer pipeline to VM via single zip transfer.
 echo "==> Syncing mmf-win-bridge/ and installer/ to $VM_NAME:$DEST_DIR ..."
 STAGE_SYNC="$TMPDIR_WORK/sync"
-mkdir -p "$STAGE_SYNC/mmf-win-bridge/lib" "$STAGE_SYNC/assets" "$STAGE_SYNC/installer"
+mkdir -p "$STAGE_SYNC/mmf-win-bridge/lib" "$STAGE_SYNC/shared/win-expose-overlay" "$STAGE_SYNC/assets" "$STAGE_SYNC/installer"
 
 cp "$BRIDGE_DIR"/*.cs "$STAGE_SYNC/mmf-win-bridge/"
 cp "$BRIDGE_DIR/MmfSettingsApp.html" "$STAGE_SYNC/mmf-win-bridge/"
@@ -189,6 +190,9 @@ cp -R "$BRIDGE_DIR/drivers" "$STAGE_SYNC/mmf-win-bridge/"
 cp "$BRIDGE_DIR/lib/Microsoft.Web.WebView2.Core.dll" "$STAGE_SYNC/mmf-win-bridge/lib/"
 cp "$BRIDGE_DIR/lib/Microsoft.Web.WebView2.WinForms.dll" "$STAGE_SYNC/mmf-win-bridge/lib/"
 cp "$BRIDGE_DIR/lib/WebView2Loader_x64.dll" "$STAGE_SYNC/mmf-win-bridge/lib/"
+
+cp "$SHARED_OVERLAY_DIR/ExposeOverlay.cs" "$STAGE_SYNC/shared/win-expose-overlay/"
+cp "$SHARED_OVERLAY_DIR/DesktopSwitchOverlay.cs" "$STAGE_SYNC/shared/win-expose-overlay/"
 
 cp "$ASSETS_DIR/app.ico" "$STAGE_SYNC/assets/"
 cp "$ASSETS_DIR/mmf-tray-active.ico" "$STAGE_SYNC/assets/"
@@ -244,7 +248,7 @@ SETUP_NAME="WinMouseFix-${NEXT_VERSION}-Windows-Setup.exe"
 LOCAL_EXE="$DIST_DIR/$SETUP_NAME"
 LOCAL_SHA="$DIST_DIR/${SETUP_NAME}.sha256"
 
-# 5. Pull built Setup.exe from VM into windows-prototype/installer/dist/.
+# 5. Pull built Setup.exe from VM into installer/dist/.
 echo "==> Pulling $SETUP_NAME from $VM_NAME ..."
 PULL_PS="$TMPDIR_WORK/pull.ps1"
 cat > "$PULL_PS" <<PS

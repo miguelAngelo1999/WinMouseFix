@@ -4,6 +4,8 @@ WinMouseFix is a free, open-source Windows 11 mouse enhancement utility inspired
 and derived in design, scroll physics, and UX from **Mac Mouse Fix** by **Noah Nuebling**
 (https://github.com/noah-nuebling/mac-mouse-fix | https://macmousefix.com/).
 
+The shared Expose/desktop-switch overlay in `shared/win-expose-overlay` (WinExposeOverlay) is licensed under the MIT License.
+
 In accordance with the **MMF License** below, WinMouseFix is distributed free of charge,
 with full attribution to Noah Nuebling and the original Mac Mouse Fix project.
 

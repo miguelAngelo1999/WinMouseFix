@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
+using WinExposeOverlay;
 
 namespace MmfWinBridge
 {
@@ -6276,8 +6277,9 @@ namespace MmfWinBridge
             if (testExpose)
             {
                 Log("TestExpose: starting Mission Control Expose overlay (darkMode=true)...");
-                using (ExposeOverlay exp = new ExposeOverlay(Log))
+                using (ExposeOverlay exp = new ExposeOverlay(Log, "WinMouseFix"))
                 {
+                    exp.SmoothOpenSlewClamp = true;
                     exp.Toggle(false, true);
                     Thread.Sleep(3000);
                     Log(string.Format("TestExpose: IsOpen={0} (holding complete, dismissing)", exp.IsOpen));
@@ -6358,7 +6360,8 @@ namespace MmfWinBridge
             }
 
             // Instantiate Stage 2 overlays and hardware/media controllers.
-            _expose = new ExposeOverlay(Log);
+            _expose = new ExposeOverlay(Log, "WinMouseFix");
+            _expose.SmoothOpenSlewClamp = true;
             _audio = new AudioController();
             _audioSwitcher = new AudioDeviceSwitcher();
             _brightness = new BrightnessController();

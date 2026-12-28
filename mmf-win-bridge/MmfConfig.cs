@@ -540,7 +540,7 @@ namespace MmfWinBridge
         public const int ModTapThresholdMsMin = 80;
         public const int ModTapThresholdMsMax = 500;
 
-        public const string AppVersion = "1.0.3";
+        public const string AppVersion = "1.0.4";
 
         public const int JsonSchemaVersion = 2;
         public const string JsonFormatId = "MacMouseFix-Windows";
