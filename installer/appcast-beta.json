@@ -1,9 +1,9 @@
 {
-  "version": "1.0.4",
+  "version": "1.0.5",
   "channel": "beta",
-  "publishedAt": "2026-12-28T19:00:55Z",
-  "notes": "Mission Control and App Expose now preserve real Windows 11 taskbar Acrylic blur during fade-out (TbCurtainForm), keep the desktop wallpaper crisp and unblurred at full brightness, use smooth 0.50/0.45 fade ramps with mouse slew clamping, and consume the shared MIT-licensed win-expose-overlay library via git subtree.",
-  "releaseNotes": "Mission Control and App Expose now preserve real Windows 11 taskbar Acrylic blur during fade-out (TbCurtainForm), keep the desktop wallpaper crisp and unblurred at full brightness, use smooth 0.50/0.45 fade ramps with mouse slew clamping, and consume the shared MIT-licensed win-expose-overlay library via git subtree.",
+  "publishedAt": "2026-12-30T20:21:55Z",
+  "notes": "Mission Control close now settles immediately with a smooth ~75 ms cosine shadow fade-in (zero taskbar flash), and Desktop Switching now slides both desktops' Acrylic-blurred taskbars in lockstep via non-activating TaskbarSlideForm strips.",
+  "releaseNotes": "Mission Control close now settles immediately with a smooth ~75 ms cosine shadow fade-in (zero taskbar flash), and Desktop Switching now slides both desktops' Acrylic-blurred taskbars in lockstep via non-activating TaskbarSlideForm strips.",
   "macOS": {
     "version": "",
     "url": "",
@@ -11,10 +11,10 @@
     "size": 0
   },
   "windows": {
-    "version": "1.0.4",
-    "url": "https://winmousefix.its.here.now/WinMouseFix-1.0.4-Windows-Setup.exe",
-    "sha256": "b464b21fdf059cebd00cea8c0cca3fd72d8250f320ec101bce1aab2f0d9af637",
-    "size": 2844461,
+    "version": "1.0.5",
+    "url": "https://winmousefix.its.here.now/WinMouseFix-1.0.5-Windows-Setup.exe",
+    "sha256": "ced2e3913bc2f0bfa42e27496a1dc8b240a20cf57d7b68826b871aa7acc5f66b",
+    "size": 2870271,
     "arm64Url": "",
     "arm64Sha256": ""
   }

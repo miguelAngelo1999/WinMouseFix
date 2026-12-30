@@ -252,6 +252,7 @@ namespace MmfWinBridge
 
         public const uint PM_REMOVE = 0x0001;
         public const uint PM_NOYIELD = 0x0002;
+        public const uint PM_NOREMOVE = 0x0000;
 
         [DllImport("user32.dll")]
         public static extern bool PeekMessage(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax, uint wRemoveMsg);
@@ -418,6 +419,7 @@ namespace MmfWinBridge
         public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
         public const uint TOKEN_QUERY = 0x0008;
         public const int TokenElevation = 20;
+        public const int TokenUIAccess = 26;
         public const int ERROR_ACCESS_DENIED = 5;
 
         [StructLayout(LayoutKind.Sequential)]
@@ -446,6 +448,14 @@ namespace MmfWinBridge
             IntPtr TokenHandle,
             int TokenInformationClass,
             out TOKEN_ELEVATION TokenInformation,
+            int TokenInformationLength,
+            out int ReturnLength);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        public static extern bool GetTokenInformation(
+            IntPtr TokenHandle,
+            int TokenInformationClass,
+            out uint TokenInformation,
             int TokenInformationLength,
             out int ReturnLength);
 
@@ -709,7 +719,7 @@ namespace MmfWinBridge
         private readonly Func<bool> _shouldWatchUndivertedShortcut;
         private readonly Action<string> _onUndivertedShortcut;
         private readonly Action<string> _log;
-        private Action<ushort, int, int> _onRawMouseMove;
+        private Action<ushort, int, int, bool> _onRawMouseMove;
         private Func<bool> _isPointerFrozen;
         private Action _onEscapeKeyDown;
         // onRawWheel(hDevice, extraInfo, rawDelta, fromHWheel): correlates WH_MOUSE_LL
@@ -754,7 +764,7 @@ namespace MmfWinBridge
             _log = log;
         }
 
-        public void SetPointerFreezeCallbacks(Action<ushort, int, int> onRawMouseMove, Func<bool> isPointerFrozen, Action onEscapeKeyDown)
+        public void SetPointerFreezeCallbacks(Action<ushort, int, int, bool> onRawMouseMove, Func<bool> isPointerFrozen, Action onEscapeKeyDown)
         {
             _onRawMouseMove = onRawMouseMove;
             _isPointerFrozen = isPointerFrozen;
@@ -986,7 +996,7 @@ namespace MmfWinBridge
                     Win32Input.RAWMOUSE rm = (Win32Input.RAWMOUSE)Marshal.PtrToStructure(dataPtr, typeof(Win32Input.RAWMOUSE));
                     if (_onRawMouseMove != null && (rm.lLastX != 0 || rm.lLastY != 0))
                     {
-                        _onRawMouseMove(rm.usFlags, rm.lLastX, rm.lLastY);
+                        _onRawMouseMove(rm.usFlags, rm.lLastX, rm.lLastY, header.hDevice != IntPtr.Zero);
                     }
                     ushort bf = rm.usButtonFlags;
                     if ((bf & Win32Input.RI_MOUSE_BUTTON_4_DOWN) != 0 && _onMouseExtraButton != null)
@@ -1119,6 +1129,40 @@ namespace MmfWinBridge
         private static PtpScrollSession _scroll;
         private static PtpGestureSession _gestures;
         private static ExposeOverlay _expose;
+        private static int _exposeOpening;
+        private static long _exposeOpeningGen;
+        private static int _exposePreOpenStreamed;
+        private static DesktopSwitchOverlay _desktopSwitch;
+        private static int _desktopSwitchOpening;
+        private static long _desktopSwitchOpeningGen;
+        private static int _dsPreOpenStreamed;
+        // Fix 3: last time WH_MOUSE_LL delivered a real (non-injected) WM_MOUSEMOVE.
+        // When an elevated/SYSTEM window is foreground, UIPI blocks WH_MOUSE_LL moves
+        // while WM_INPUT (RIDEV_INPUTSINK) still delivers relative deltas, so we detect
+        // WH_MOUSE_LL silence and drive the drag from raw input until it recovers.
+        private static long _lastLlMouseMoveTicks;
+        private static volatile bool _rawPreLockActive;
+        // Fix 1: track last mouse-activity wake so a long idle (>5 min) prewarms backdrop.
+        private static long _lastWakeTicks;
+        // Fix 2: persistent high-priority Expose dispatch thread (no cold ThreadPool gap).
+        private static readonly object _exposeDispatchLock = new object();
+        private static volatile Thread _exposeDispatchThread;
+        private static AutoResetEvent _exposeDispatchWake;
+        private static bool _exposeDispatchPending;
+        private static bool _exposeDispatchAppOnly;
+        private static bool _exposeDispatchDarkMode;
+        private static long _exposeDispatchGen;
+        // Fix 2D: persistent ThreadPriority.Highest DesktopSwitch dispatch thread,
+        // mirroring the Expose dispatch thread so the first horizontal virtual-
+        // desktop flick after a long idle never waits on a cold ThreadPool item.
+        private static readonly object _dsDispatchLock = new object();
+        private static volatile Thread _dsDispatchThread;
+        private static AutoResetEvent _dsDispatchWake;
+        private static bool _dsDispatchPending;
+        private static DesktopSwitchOverlay _dsDispatchOverlay;
+        private static long _dsDispatchGen;
+        private static double _dsDispatchInitialProgress;
+        private static long _dsDispatchTicks;
         private static AudioController _audio;
         private static AudioDeviceSwitcher _audioSwitcher;
         private static BrightnessController _brightness;
@@ -1143,7 +1187,7 @@ namespace MmfWinBridge
         }
         private static SmoothWheelSession _smoothWheel;
         private static RemapEngine _remap;
-        private static MmfTrayApp _tray;
+        private static volatile MmfTrayApp _tray;
         private static readonly AppCache _appCache = new AppCache();
 
         // Shipping services (only initialized during live tray runs; never started
@@ -1166,6 +1210,15 @@ namespace MmfWinBridge
 
         private static Win32Input.LowLevelMouseProc _hookProc;
         private static IntPtr _hookHandle;
+        // Dedicated ThreadPriority.Highest input message-pump thread. WH_MOUSE_LL
+        // and RawInputListener's WM_INPUT window live here so a stalled tray menu,
+        // tooltip, Settings IPC, or WebView2 message on the main UI pump can never
+        // delay mouse hook / raw-input delivery. Torn down via PostThreadMessage
+        // WM_QUIT; the hook unhook + _rawInput.Dispose happen on this same thread.
+        private static Thread _inputPumpThread;
+        private static uint _inputPumpTid;
+        private static ManualResetEvent _inputPumpReady;
+        private static bool _inputPumpHookInstalled;
         private static bool _acceptInjected;
         private static volatile bool _firstWheelLogged;
         private static double _wheelAccumY;
@@ -1260,6 +1313,8 @@ namespace MmfWinBridge
         private static volatile bool _exposeOpenedAsAppOnly;
         private static double _btnDpiScale = 1.0;
         private static bool _vdDragActive;
+        private static bool _vdNativeDragActive;
+        private static bool _vdNativeStarting;
         private static bool _vdFallbackFired;
         private static long _vdFallbackLastPostTicks;
         private static int _vdTotalDxEff;
@@ -1270,6 +1325,20 @@ namespace MmfWinBridge
         private static double _btnLastReleasedProgress;
         private static double _btnLastReleasedVel;
         private static bool _btnLastReleasedClosingExpose;
+
+        // DesktopSwitchOverlay (1:1 horizontal virtual-desktop) drag replay state.
+        // Mirrors the _expose async-open / early-release replay pattern so an
+        // in-flight BeginDrag can be driven or ended once the overlay is ready.
+        private static bool _btnVdOverlayActive;
+        // Expose (Mission Control / App Expose) overlay handoff guard. Mirrors
+        // _btnVdOverlayActive: true only once the overlay is the live drag owner
+        // so EndButton knows whether to call _expose.EndDrag or leave the async
+        // StartExposeDragAsync replay to end it exactly once.
+        private static bool _btnExposeOverlayActive;
+        private static double _btnVdLastProgress;
+        private static long _btnLastReleasedVdGen;
+        private static double _btnLastReleasedVdProgress;
+        private static double _btnLastReleasedVdVel;
 
         // SmoothWheel direction-reversal tracking (covers both precise and non-precise modes).
         private static int _lastSwSignX;
@@ -1341,9 +1410,13 @@ namespace MmfWinBridge
         private static int _vdSampleHead;
         private static int _vdSampleCount;
         private const int DragThresholdPx = 8;
-        private const int FourWayDeadzonePx = 16;
+        private const int FourWayDeadzonePx = 10;
         private const double ExposeFullDragPx = 220.0;
         private const double VdFallbackDragThresholdPx = 60.0;
+        // DesktopSwitchOverlay 1:1 drag: DIP travel that maps raw progress to 1.0
+        // (one full neighbour desktop). velSigned uses the same 200 DIP unit so
+        // release velocity is expressed in progress/sec.
+        private const double VdOverlayFullDragDip = 200.0;
         private const double VdFallbackReleaseThresholdPx = 24.0;
 
         // --- Logitech HID++ runtime + button-capture state ---
@@ -1446,7 +1519,8 @@ namespace MmfWinBridge
 
         private const int ElevationCacheMaxEntries = 256;
         private const long ElevationCacheTtlMs = 10000;
-        private static readonly bool _isCurrentProcessElevated = DetectCurrentProcessElevated();
+        private static volatile bool _isProcessElevated = DetectCurrentProcessElevated();
+        private static volatile bool _isProcessUiAccess;
         private static readonly uint _currentPid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
         private static readonly object _pidElevationLock = new object();
         private static readonly Dictionary<uint, PidElevationEntry> _pidElevationCache = new Dictionary<uint, PidElevationEntry>(64);
@@ -1526,6 +1600,100 @@ namespace MmfWinBridge
             {
                 return false;
             }
+        }
+
+        private static bool IsTokenUiAccess(IntPtr hProcess, out int err)
+        {
+            err = 0;
+            IntPtr hToken = IntPtr.Zero;
+            if (!Win32Input.OpenProcessToken(hProcess, Win32Input.TOKEN_QUERY, out hToken))
+            {
+                err = Marshal.GetLastWin32Error();
+                return false;
+            }
+            try
+            {
+                uint uiAccess = 0;
+                int retLen = 0;
+                if (Win32Input.GetTokenInformation(
+                    hToken,
+                    Win32Input.TokenUIAccess,
+                    out uiAccess,
+                    sizeof(uint),
+                    out retLen))
+                {
+                    return uiAccess != 0;
+                }
+                err = Marshal.GetLastWin32Error();
+                return false;
+            }
+            finally
+            {
+                Win32Input.CloseHandle(hToken);
+            }
+        }
+
+        private static void DetectProcessPrivilegeState()
+        {
+            try
+            {
+                IntPtr hProc = Win32Input.GetCurrentProcess();
+                int elevErr;
+                int uiErr;
+                _isProcessElevated = IsTokenElevated(hProc, out elevErr);
+                _isProcessUiAccess = IsTokenUiAccess(hProc, out uiErr);
+            }
+            catch
+            {
+                _isProcessElevated = DetectCurrentProcessElevated();
+                _isProcessUiAccess = false;
+            }
+        }
+
+        private static int ReadWindowsFourFingerSlideMode()
+        {
+            try
+            {
+                using (Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                    @"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad", false))
+                {
+                    if (key == null) return -1;
+                    object val = key.GetValue("FourFingerSlideEnabled", null);
+                    if (val == null) return -1;
+                    return Convert.ToInt32(val, System.Globalization.CultureInfo.InvariantCulture);
+                }
+            }
+            catch
+            {
+                return -1;
+            }
+        }
+
+        private static bool CanUseNativeFourFingerDesktopSwitch()
+        {
+            MmfConfig cfg = _config;
+            if (cfg != null && string.Equals(
+                MmfConfig.NormalizeDesktopSwitchMode(cfg.DesktopSwitchMode),
+                "overlay",
+                StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            if (_gestures == null) return false;
+            string backend = _activePtpBackend;
+            if (string.Equals(backend, "SyntheticTouchpad", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!(_isProcessElevated || _isProcessUiAccess)) return false;
+                int mode = ReadWindowsFourFingerSlideMode();
+                return mode == -1 || mode == 0 || mode == 2 || mode == 65535;
+            }
+            if (string.Equals(backend, "MmfVhfPtp", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(backend, "usbip-win2", StringComparison.OrdinalIgnoreCase))
+            {
+                int mode = ReadWindowsFourFingerSlideMode();
+                return mode == -1 || mode == 2 || mode == 65535;
+            }
+            return false;
         }
 
         private static bool IsWindowProcessElevatedAtPoint(int x, int y)
@@ -2051,7 +2219,8 @@ namespace MmfWinBridge
         // button presses / captures without flooding it. Safe if the tray is null.
         private static void NotifyLive(string summary)
         {
-            if (_tray == null || summary == null) return;
+            MmfTrayApp tray = _tray;
+            if (tray == null || summary == null) return;
             long now = NowMs();
             lock (_liveActivityLock)
             {
@@ -2059,7 +2228,7 @@ namespace MmfWinBridge
                     return;
                 _liveActivityLastTicks = now;
             }
-            try { _tray.NotifyLiveActivity(summary); }
+            try { tray.NotifyLiveActivity(summary); }
             catch (Exception e) { Log("NotifyLiveActivity failed: " + e.Message); }
         }
 
@@ -2157,6 +2326,7 @@ namespace MmfWinBridge
         {
             if (newConfig != null)
             {
+                string prevDesktopSwitchMode = MmfConfig.NormalizeDesktopSwitchMode(_config != null ? _config.DesktopSwitchMode : null);
                 _config = newConfig;
                 // Applying config from the Settings GUI (e.g. toggling scroll
                 // mode) is the action users reach for when PTP scrolling wedges.
@@ -2192,6 +2362,20 @@ namespace MmfWinBridge
 
                 string reqBackend = MmfConfig.NormalizePtpBackend(newConfig.PtpBackend);
                 RequestPtpBackendSwitchAsync(reqBackend);
+                string nextDesktopSwitchMode = MmfConfig.NormalizeDesktopSwitchMode(newConfig.DesktopSwitchMode);
+                if (!string.Equals(prevDesktopSwitchMode, nextDesktopSwitchMode, StringComparison.OrdinalIgnoreCase))
+                {
+                    Log(string.Format("DesktopSwitchMode changed: {0} -> {1} (native4F={2})",
+                        prevDesktopSwitchMode,
+                        nextDesktopSwitchMode,
+                        CanUseNativeFourFingerDesktopSwitch() ? "ENABLED" : "OVERLAY"));
+                    if (string.Equals(nextDesktopSwitchMode, "overlay", StringComparison.OrdinalIgnoreCase)
+                        && _desktopSwitch != null && !_desktopSwitch.IsOpen)
+                    {
+                        try { _desktopSwitch.Prewarm(); }
+                        catch (Exception) { }
+                    }
+                }
                 Log("Config: live-reloaded from Settings GUI (PTP session re-armed, physics re-applied).");
 
                 // If the user enabled/edited a Logitech CID button while the receiver is open
@@ -2674,29 +2858,83 @@ namespace MmfWinBridge
             return dip >= 640.0 ? dip : 1920.0;
         }
 
-        private static void OnRawMouseMoveForFreeze(ushort usFlags, int lLastX, int lLastY)
+        private static void OnRawMouseMoveForFreeze(ushort usFlags, int lLastX, int lLastY, bool isHardwareDevice)
         {
             PointerFreeze pf = _pointerFreeze;
-            if (pf == null || !pf.IsFrozen) return;
-            if ((usFlags & 0x0001) == 0 && (lLastX != 0 || lLastY != 0))
+            if (pf != null && pf.IsFrozen)
             {
-                _freezeSawRawRelative = true;
-                pf.FeedRawMouse(usFlags, lLastX, lLastY);
+                if ((usFlags & 0x0001) == 0 && (lLastX != 0 || lLastY != 0))
+                {
+                    _freezeSawRawRelative = true;
+                    pf.FeedRawMouse(usFlags, lLastX, lLastY);
+                }
+                return;
+            }
+
+            // Fix 3: UIPI pre-lock fallback. Before PointerFreeze engages, an elevated /
+            // SYSTEM foreground window can make UIPI silence WH_MOUSE_LL WM_MOUSEMOVE
+            // while WM_INPUT still delivers relative deltas and HID++ still fires
+            // button DOWN/UP. If a button is held and WH_MOUSE_LL has been silent for
+            // more than 40 ms, drive the drag directly from the raw-input delta so the
+            // gesture does not black out. ProcessActiveDragDelta accumulates fromRawInput
+            // deltas in the same physical-pixel basis, so there is no double counting
+            // once WH_MOUSE_LL recovers (the recovery sample is resynced in HookCallback).
+            //
+            // Only genuine hardware moves (header.hDevice != IntPtr.Zero) may enter the
+            // fallback. Synthetic SendInput moves arrive with hDevice == IntPtr.Zero and
+            // must never drive the drag or they would double-count our own injected
+            // motion.
+            if (!isHardwareDevice) return;
+            if (_btnDown && (usFlags & 0x0001) == 0 && (lLastX != 0 || lLastY != 0))
+            {
+                long silenceLimit = (System.Diagnostics.Stopwatch.Frequency * 40L) / 1000L;
+                long sinceLl = System.Diagnostics.Stopwatch.GetTimestamp() - Interlocked.Read(ref _lastLlMouseMoveTicks);
+                if (sinceLl > silenceLimit)
+                {
+                    bool eligible = false;
+                    lock (_btnLock)
+                    {
+                        if (_btnDown && !_btnUsedAsScrollChord && !_btnHoldFired)
+                        {
+                            MmfConfig c = Cfg();
+                            ButtonRemap remap = _btnActiveRemap != null
+                                ? _btnActiveRemap
+                                : (c != null ? c.GetButtonRemap(_btnWhichId) : null);
+                            RemapAction dragAction = remap != null ? remap.DragAction : RemapAction.None;
+                            if (dragAction != RemapAction.None && dragAction != RemapAction.DefaultPassThrough)
+                            {
+                                _rawPreLockActive = true;
+                                eligible = true;
+                            }
+                        }
+                    }
+                    if (eligible)
+                    {
+                        Win32Input.POINT pt;
+                        Win32Input.GetCursorPos(out pt);
+                        ProcessActiveDragDelta(lLastX, lLastY, pt.x, pt.y, true, false);
+                    }
+                }
             }
         }
 
         private static void OnEscapeCancelDrag()
         {
             bool cancelPtp = false;
-            bool wasVdDrag = false;
+            bool wasNativeVdDrag = false;
             bool releaseMid = false;
             lock (_btnLock)
             {
                 if (_btnDown)
                 {
-                    wasVdDrag = _vdDragActive;
+                    wasNativeVdDrag = _vdNativeDragActive;
                     releaseMid = _middleDragDownSent;
                     cancelPtp = FinishButtonLocked();
+                }
+                else
+                {
+                    _vdNativeDragActive = false;
+                    _vdNativeStarting = false;
                 }
             }
             UnfreezePointer(false);
@@ -2706,7 +2944,7 @@ namespace MmfWinBridge
             _ncIsOpen = false;
             _ncOffset = 0.0;
             CancelRotateZoomFling(true);
-            if (wasVdDrag && _gestures != null)
+            if (wasNativeVdDrag && _gestures != null)
             {
                 // Smooth animated return to origin before lifting 4 fingers (P2 parity).
                 _gestures.EndVirtualDesktopDrag(true);
@@ -2717,6 +2955,7 @@ namespace MmfWinBridge
             }
             if (releaseMid && _remap != null) _remap.ExecuteMiddleButtonDragTransition(false);
             if (_expose != null && _expose.IsOpen) _expose.Dismiss();
+            if (_desktopSwitch != null && _desktopSwitch.IsOpen) _desktopSwitch.Cancel();
             Log("PointerFreeze: Escape pressed -> cancelled active drag and unfroze cursor.");
         }
 
@@ -2736,7 +2975,32 @@ namespace MmfWinBridge
                 ReleaseAppSwitcherAlt();
                 UnfreezePointer(false);
                 CancelPendingMultiClick();
-                if (_gestures != null) _gestures.Cancel();
+                bool wasNativeVdDrag = false;
+                bool releaseMid = false;
+                lock (_btnLock)
+                {
+                    if (_btnDown)
+                    {
+                        wasNativeVdDrag = _vdNativeDragActive;
+                        releaseMid = _middleDragDownSent;
+                        FinishButtonLocked();
+                    }
+                    else
+                    {
+                        _vdNativeDragActive = false;
+                        _vdNativeStarting = false;
+                    }
+                }
+                if (releaseMid && _remap != null) _remap.ExecuteMiddleButtonDragTransition(false);
+                if (wasNativeVdDrag && _gestures != null)
+                {
+                    _gestures.EndVirtualDesktopDrag(true);
+                }
+                else if (_gestures != null)
+                {
+                    _gestures.Cancel();
+                }
+                if (_desktopSwitch != null && _desktopSwitch.IsOpen) _desktopSwitch.Cancel();
             }
             MmfConfig c = Cfg();
             bool dark = c == null || c.DarkMode;
@@ -3272,14 +3536,18 @@ namespace MmfWinBridge
             int holdMs = c != null ? c.ClickHoldMs : 250;
 
             bool cancelActiveGesture = false;
+            bool wasNativeVdDrag = false;
             bool releaseMiddleDrag = false;
             lock (_btnLock)
             {
-                // If a different button was already held, release its state cleanly
-                // so we never leave a stuck button or held PTP gesture (P2-1).
-                if (_btnDown && _btnWhichId != buttonId)
+                // If a button was already held (including a duplicate press of the
+                // same button after a lost UP), release its state cleanly so we
+                // never leave a stuck button or held PTP gesture (P2-1).
+                if (_btnDown)
                 {
+                    wasNativeVdDrag = _vdNativeDragActive;
                     releaseMiddleDrag = _middleDragDownSent;
+                    _btnDragGen++;
                     cancelActiveGesture = FinishButtonLocked();
                 }
                 _btnDown = true;
@@ -3294,7 +3562,11 @@ namespace MmfWinBridge
                 _btnDragTriggered = false;
                 _btnHoldFired = false;
                 _btnDpiScale = Win32Input.GetDpiScaleForPoint(x, y);
+                _btnExposeOverlayActive = false;
+                _rawPreLockActive = false;
                 _vdDragActive = false;
+                _vdNativeDragActive = false;
+                _vdNativeStarting = false;
                 _vdFallbackFired = false;
                 _vdTotalDxEff = 0;
                 _pinchDragActive = false;
@@ -3330,9 +3602,17 @@ namespace MmfWinBridge
             {
                 _remap.ExecuteMiddleButtonDragTransition(false);
             }
-            if (cancelActiveGesture && _gestures != null)
+            if (wasNativeVdDrag && _gestures != null)
+            {
+                _gestures.EndVirtualDesktopDrag(true);
+            }
+            else if (cancelActiveGesture && _gestures != null)
             {
                 _gestures.Cancel();
+            }
+            if (cancelActiveGesture && _desktopSwitch != null && _desktopSwitch.IsOpen)
+            {
+                _desktopSwitch.Cancel();
             }
             CancelPanFling();
             return new IntPtr(1);
@@ -3344,7 +3624,7 @@ namespace MmfWinBridge
         // Cancel() outside _btnLock (P2-1). Caller must hold _btnLock.
         private static bool FinishButtonLocked()
         {
-            bool hadPtpGesture = _vdDragActive || _pinchDragActive || _rzDragActive;
+            bool hadPtpGesture = _vdNativeDragActive || _vdDragActive || _pinchDragActive || _rzDragActive;
             CancelHoldTimerLocked();
             _btnDown = false;
             _btnWhichCid = 0;
@@ -3362,8 +3642,14 @@ namespace MmfWinBridge
             _btnDragClosingExpose = false;
             _btnDragIgnoreExpose = false;
             _vdDragActive = false;
+            _vdNativeDragActive = false;
+            _vdNativeStarting = false;
             _vdFallbackFired = false;
             _vdTotalDxEff = 0;
+            _btnVdOverlayActive = false;
+            _btnExposeOverlayActive = false;
+            _rawPreLockActive = false;
+            _btnVdLastProgress = 0.0;
             _pinchDragActive = false;
             _pinchFallbackAccumPx = 0.0;
             _moveWinActive = false;
@@ -3442,11 +3728,275 @@ namespace MmfWinBridge
             return v;
         }
 
+        // Fix 1: Windows ProcessPowerThrottling info class + state struct. Used to opt
+        // MmfWinBridge.exe out of Windows 11 Efficiency Mode / EcoQoS so a high-rate
+        // low-latency input process is not demoted to BelowNormal / paged out.
+        private const int ProcessPowerThrottling = 4;
+        private const uint PowerThrottlingCurrentVersion = 1;
+        private const uint PowerThrottlingExecutionSpeed = 0x1;
+        private const uint PowerThrottlingIgnoreTimerResolution = 0x4;
+        private const int ErrorInvalidParameter = 0x57;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct PROCESS_POWER_THROTTLING_STATE
+        {
+            public uint Version;
+            public uint ControlMask;
+            public uint StateMask;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetProcessInformation(IntPtr hProcess, int informationClass, ref PROCESS_POWER_THROTTLING_STATE information, int informationSize);
+
+        // Fix 1: run like a macOS input daemon -- High priority, EcoQoS disabled, and
+        // (on Win11) timer-resolution throttling disabled, so overnight idle does not
+        // leave the process demoted with its working set paged out.
+        private static void ApplyHighPerformanceProcessPriority()
+        {
+            string prio = "Normal";
+            try
+            {
+                System.Diagnostics.Process.GetCurrentProcess().PriorityClass = System.Diagnostics.ProcessPriorityClass.High;
+                prio = "High";
+            }
+            catch (Exception)
+            {
+                try
+                {
+                    System.Diagnostics.Process.GetCurrentProcess().PriorityClass = System.Diagnostics.ProcessPriorityClass.AboveNormal;
+                    prio = "AboveNormal";
+                }
+                catch (Exception) { }
+            }
+
+            bool ecoOff = false;
+            bool timerResOff = false;
+            try
+            {
+                PROCESS_POWER_THROTTLING_STATE state = new PROCESS_POWER_THROTTLING_STATE();
+                state.Version = PowerThrottlingCurrentVersion;
+                state.ControlMask = PowerThrottlingExecutionSpeed | PowerThrottlingIgnoreTimerResolution;
+                state.StateMask = 0;
+                int size = Marshal.SizeOf(typeof(PROCESS_POWER_THROTTLING_STATE));
+                bool ok = SetProcessInformation(Win32Input.GetCurrentProcess(), ProcessPowerThrottling, ref state, size);
+                if (!ok)
+                {
+                    int err = Marshal.GetLastWin32Error();
+                    // Windows 10 rejects the IgnoreTimerResolution bit with
+                    // ERROR_INVALID_PARAMETER; retry with execution-speed only.
+                    if (err == ErrorInvalidParameter)
+                    {
+                        state.ControlMask = PowerThrottlingExecutionSpeed;
+                        state.StateMask = 0;
+                        ok = SetProcessInformation(Win32Input.GetCurrentProcess(), ProcessPowerThrottling, ref state, size);
+                        if (ok) ecoOff = true;
+                    }
+                }
+                else
+                {
+                    ecoOff = true;
+                    timerResOff = true;
+                }
+            }
+            catch (EntryPointNotFoundException) { }
+            catch (Exception) { }
+
+            // The dedicated input-pump thread raises itself to ThreadPriority.Highest
+            // (see InputPumpThreadProc). The main UI thread that runs the tray /
+            // Settings / WebView2 pump deliberately stays at the process-class
+            // default so UI work never preempts hook / raw-input delivery.
+
+            Log(string.Format("[Perf] ProcessPriority={0} EcoQoS={1} TimerResThrottle={2}",
+                prio, ecoOff ? "Off" : "Default", timerResOff ? "Off" : "Default"));
+        }
+
+        // Start the dedicated STA ThreadPriority.Highest input message-pump thread
+        // and block until it has installed WH_MOUSE_LL and started RawInputListener
+        // (or failed). Returns false only when the hook could not be installed; a
+        // raw-input start failure is non-fatal (WH_MOUSE_LL falls back to direct
+        // routing), matching the prior single-thread behavior.
+        private static bool StartInputPumpThread()
+        {
+            _inputPumpReady = new ManualResetEvent(false);
+            Thread t = new Thread(InputPumpThreadProc);
+            t.IsBackground = true;
+            t.Name = "MmfInputPump";
+            t.SetApartmentState(ApartmentState.STA);
+            _inputPumpThread = t;
+            t.Start();
+            // The pump thread signals _inputPumpReady after the hook install attempt.
+            bool ready = _inputPumpReady.WaitOne(5000);
+            if (!ready)
+            {
+                Log("Input pump thread did not become ready within 5000 ms.");
+            }
+            if (!ready || !_inputPumpHookInstalled)
+            {
+                // Failure path: the pump thread owns and tears down _rawInput and
+                // _hookHandle on its own thread (see InputPumpThreadProc's finally).
+                // Main must NEVER dispose _rawInput here. Ask the thread to quit if
+                // it is alive, join briefly, and dispose our event cleanly.
+                try
+                {
+                    if (_inputPumpThread != null && _inputPumpThread.IsAlive && _inputPumpTid != 0)
+                    {
+                        Win32Input.PostThreadMessage(_inputPumpTid, Win32Input.WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+                    }
+                }
+                catch (Exception) { }
+                try { if (_inputPumpThread != null) _inputPumpThread.Join(500); } catch (Exception) { }
+                _inputPumpThread = null;
+                if (_inputPumpReady != null) { _inputPumpReady.Close(); _inputPumpReady = null; }
+                return false;
+            }
+            return true;
+        }
+
+        // Runs on _inputPumpThread. Creates RawInputListener's WM_INPUT window and
+        // installs WH_MOUSE_LL ON THIS THREAD so both dispatch straight here, then
+        // pumps a clean WinForms message loop. On WM_QUIT it unhooks WH_MOUSE_LL and
+        // disposes _rawInput ON THIS SAME THREAD before returning.
+        private static void InputPumpThreadProc()
+        {
+            ManualResetEvent ready = _inputPumpReady;
+            bool readySignaled = false;
+            try
+            {
+                try { Thread.CurrentThread.Priority = ThreadPriority.Highest; }
+                catch (Exception) { }
+
+                _inputPumpTid = Win32Input.GetCurrentThreadId();
+
+                // Force-create this thread's Win32 message queue BEFORE ready.Set()
+                // so a WM_QUIT posted by shutdown immediately after the signal is
+                // never dropped on a queue that does not yet exist.
+                Win32Input.MSG dummy;
+                Win32Input.PeekMessage(out dummy, IntPtr.Zero, 0, 0, Win32Input.PM_NOREMOVE);
+
+                if (_rawInput != null && !_rawInput.Start())
+                {
+                    Log("RawInputListener failed to start (continuing with WH_MOUSE_LL only).");
+                    RawInputListener riStart = Interlocked.Exchange(ref _rawInput, null);
+                    if (riStart != null) { try { riStart.Dispose(); } catch (Exception) { } }
+                }
+
+                _hookHandle = Win32Input.SetWindowsHookEx(Win32Input.WH_MOUSE_LL, _hookProc, Win32Input.GetModuleHandle(null), 0);
+                Log(string.Format("WH_MOUSE_LL installed handle=0x{0:X} (input pump thread tid=0x{1:X})",
+                    _hookHandle.ToInt64(), _inputPumpTid));
+                _inputPumpHookInstalled = _hookHandle != IntPtr.Zero;
+
+                if (!_inputPumpHookInstalled)
+                {
+                    // Hook install failed. Dispose raw input atomically on this
+                    // thread (its window was created here) BEFORE signaling ready so
+                    // Main never races _rawInput on the failure path.
+                    RawInputListener riFail = Interlocked.Exchange(ref _rawInput, null);
+                    if (riFail != null) { try { riFail.Dispose(); } catch (Exception) { } }
+                    if (ready != null) { try { ready.Set(); } catch (Exception) { } }
+                    readySignaled = true;
+                    return;
+                }
+
+                // Unblock StartInputPumpThread now that the hook is installed.
+                if (ready != null) { try { ready.Set(); } catch (Exception) { } }
+                readySignaled = true;
+
+                // Clean Win32/WinForms message loop. WM_INPUT (RawInputListener) and any
+                // WM_QUIT posted by shutdown are dispatched here; no tray/Settings/WebView2
+                // UI is ever created or touched on this thread.
+                Win32Input.MSG msg;
+                while (Win32Input.GetMessage(out msg, IntPtr.Zero, 0, 0) > 0)
+                {
+                    Win32Input.TranslateMessage(ref msg);
+                    Win32Input.DispatchMessage(ref msg);
+                }
+            }
+            finally
+            {
+                // Always unblock Main even if an exception escaped before ready.Set().
+                if (!readySignaled && ready != null) { try { ready.Set(); } catch (Exception) { } }
+                // Unhook and dispose raw input ON THIS THREAD, atomically, so Main's
+                // fallback teardown can never double-free or race these handles.
+                IntPtr h = Interlocked.Exchange(ref _hookHandle, IntPtr.Zero);
+                if (h != IntPtr.Zero) { try { Win32Input.UnhookWindowsHookEx(h); } catch (Exception) { } }
+                RawInputListener ri = Interlocked.Exchange(ref _rawInput, null);
+                if (ri != null) { try { ri.Dispose(); } catch (Exception) { } }
+            }
+        }
+
+        // Fix 2: persistent ThreadPriority.Highest dispatch thread. StartExposeDragAsync
+        // signals it lock-free (<0.1 ms) instead of queuing a cold ThreadPool item that
+        // after long idle can take tens-to-hundreds of ms to wake before BeginDrag.
+        private static void EnsureExposeDispatchThread()
+        {
+            if (_exposeDispatchThread != null) return;
+            lock (_exposeDispatchLock)
+            {
+                if (_exposeDispatchThread != null) return;
+                _exposeDispatchWake = new AutoResetEvent(false);
+                Thread t = new Thread(ExposeDispatchLoop);
+                t.IsBackground = true;
+                t.Name = "MmfExposeDispatch";
+                try { t.Priority = ThreadPriority.Highest; }
+                catch (Exception) { }
+                _exposeDispatchThread = t;
+                t.Start();
+            }
+        }
+
+        private static void ExposeDispatchLoop()
+        {
+            while (true)
+            {
+                _exposeDispatchWake.WaitOne();
+                if (_shuttingDown) return;
+                bool appOnly;
+                bool darkMode;
+                long gen;
+                lock (_exposeDispatchLock)
+                {
+                    if (!_exposeDispatchPending) continue;
+                    _exposeDispatchPending = false;
+                    appOnly = _exposeDispatchAppOnly;
+                    darkMode = _exposeDispatchDarkMode;
+                    gen = _exposeDispatchGen;
+                }
+                RunExposeDragOpen(appOnly, darkMode, gen);
+            }
+        }
+
         private static void StartExposeDragAsync(bool appOnly, bool darkMode, long gen)
         {
+            if (_shuttingDown) return;
             ExposeOverlay expose = _expose;
             if (expose == null) return;
-            ThreadPool.QueueUserWorkItem(delegate(object state)
+            // Fix 2C: guard concurrent opens. A second drag that lands while the
+            // first BeginDrag is still in flight must not spawn a duplicate
+            // BeginDrag thread nor prematurely Dismiss() the first open.
+            if (Interlocked.CompareExchange(ref _exposeOpening, 1, 0) != 0) return;
+            // P1-6: scope pre-open streaming to THIS gen only, and reset the
+            // duplicate-latestP guard for this open.
+            Interlocked.Exchange(ref _exposeOpeningGen, (long)gen);
+            Interlocked.Exchange(ref _exposePreOpenStreamed, 0);
+            // Fix 2: hand off to the pre-spawned high-priority dispatch thread so the
+            // hook / HID++ thread never blocks and never waits on a cold pool thread.
+            EnsureExposeDispatchThread();
+            lock (_exposeDispatchLock)
+            {
+                _exposeDispatchAppOnly = appOnly;
+                _exposeDispatchDarkMode = darkMode;
+                _exposeDispatchGen = gen;
+                _exposeDispatchPending = true;
+            }
+            _exposeDispatchWake.Set();
+        }
+
+        private static void RunExposeDragOpen(bool appOnly, bool darkMode, long gen)
+        {
+            ExposeOverlay expose = _expose;
+            if (expose == null) { Interlocked.Exchange(ref _exposeOpening, 0); return; }
+            long startTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
             {
                 bool opened = false;
                 try
@@ -3457,6 +4007,11 @@ namespace MmfWinBridge
                 {
                     Log("Expose BeginDrag failed: " + ex.Message);
                     return;
+                }
+                long elapsedMs = ((System.Diagnostics.Stopwatch.GetTimestamp() - startTicks) * 1000L) / System.Diagnostics.Stopwatch.Frequency;
+                if (elapsedMs > 200L)
+                {
+                    Log(string.Format("[Perf] Expose dispatch->BeginDrag took {0} ms", elapsedMs));
                 }
                 if (!opened) return;
                 _exposeOpenedAsAppOnly = appOnly;
@@ -3488,30 +4043,55 @@ namespace MmfWinBridge
                         latestV = 0.0;
                         closingExp = false;
                     }
-                }
 
-                if (stillDragging)
-                {
-                    expose.Drive(latestP);
+                    if (stillDragging)
+                    {
+                        // Overlay is now the live drag owner for this gen; flag
+                        // the handoff so a subsequent EndButton (under _btnLock)
+                        // will call _expose.EndDrag instead of dropping it.
+                        _btnExposeOverlayActive = true;
+                        // P1-6: only push latestP if no pre-open sample already fed
+                        // the overlay this gen. Re-pushing an identical latestP
+                        // zeroes the velocity slope for one frame at handoff.
+                        if (Thread.VolatileRead(ref _exposePreOpenStreamed) == 0)
+                        {
+                            expose.Drive(latestP);
+                        }
+                    }
+                    else if (sameGen)
+                    {
+                        expose.Drive(latestP);
+                        expose.EndDrag(latestV, closingExp);
+                    }
+                    else
+                    {
+                        expose.Dismiss();
+                    }
+                    // P1-6: clear the opening flag INSIDE _btnLock on handoff so a
+                    // concurrent UpdateExposeDragSample cannot observe _exposeOpening
+                    // == 1 after the overlay has taken ownership. The finally below
+                    // remains an exception-safety net.
+                    Interlocked.Exchange(ref _exposeOpening, 0);
                 }
-                else if (sameGen)
-                {
-                    expose.Drive(latestP);
-                    expose.EndDrag(latestV, closingExp);
-                }
-                else
-                {
-                    expose.Dismiss();
-                }
-            });
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _exposeOpening, 0);
+            }
         }
 
-        private static void UpdateExposeDragSample(double progress)
+        private static void UpdateExposeDragSample(double progress, long gen)
         {
             long now = System.Diagnostics.Stopwatch.GetTimestamp();
             double freq = (double)System.Diagnostics.Stopwatch.Frequency;
+            // Fix 2A: verify liveness AND drive the overlay atomically under
+            // _btnLock so no in-flight RawInput move can slip a Drive() after
+            // EndButton has flipped _btnDown / bumped _btnDragGen. Safe because
+            // ExposeOverlay.Drive is lock-free (Interlocked + WakeAnim) and never
+            // takes _btnLock, so holding _btnLock across it cannot deadlock.
             lock (_btnLock)
             {
+                if (!_btnDown || _btnDragGen != gen) return;
                 if (_btnDragLastProgressTicks != 0)
                 {
                     double dt = (double)(now - _btnDragLastProgressTicks) / freq;
@@ -3535,10 +4115,256 @@ namespace MmfWinBridge
                 }
                 _btnDragLastProgress = progress;
                 _btnDragLastProgressTicks = now;
+                // Stream progress into the overlay as soon as the open is in
+                // flight (_exposeOpening == 1) OR the handoff has completed
+                // (_btnExposeOverlayActive). Pre-open samples feed the overlay's
+                // lock-free drive resampler so there is no post-open lurch; the
+                // overlay drops them safely until it is ready. The early-release
+                // replay in RunExposeDragOpen (via _btnLastReleasedGen) still
+                // settles fast flicks that release before BeginDrag returns.
+                if (_expose != null && (_btnExposeOverlayActive || (Thread.VolatileRead(ref _exposeOpening) == 1 && Interlocked.Read(ref _exposeOpeningGen) == (long)gen)))
+                {
+                    _expose.Drive(progress);
+                    if (!_btnExposeOverlayActive) Interlocked.Exchange(ref _exposePreOpenStreamed, 1);
+                }
             }
-            if (_expose != null)
+        }
+
+        // Fix 2D: open the shared DesktopSwitchOverlay off the WH_MOUSE_LL hook
+        // thread (BeginDrag may block on an STA Invoke). Mirrors
+        // StartExposeDragAsync's async-open / early-release replay exactly so a
+        // drag that releases before the overlay is ready still drives + ends it.
+        // Falls back to SendWinCtrlArrowAsync when the overlay cannot open.
+        private static void StartDesktopSwitchAsync(long gen, bool fallbackRight, double initialProgress)
+        {
+            if (_shuttingDown) return;
+            DesktopSwitchOverlay ds = _desktopSwitch;
+            if (ds == null)
             {
-                _expose.Drive(progress);
+                SendWinCtrlArrowAsync(fallbackRight);
+                return;
+            }
+            if (Interlocked.CompareExchange(ref _desktopSwitchOpening, 1, 0) != 0)
+            {
+                // P1-3: a previous open is still in flight (back-to-back flick). Do
+                // NOT silently drop this drag: if we're still holding the same gen,
+                // clear _vdDragActive so the normal 60px / release threshold fallback
+                // in UpdateDrag/EndButton handles it instead of nothing happening.
+                lock (_btnLock)
+                {
+                    if (_btnDown && _btnDragGen == gen)
+                    {
+                        _vdDragActive = false;
+                    }
+                }
+                return;
+            }
+            // P1-6: scope pre-open streaming to THIS gen only, and reset the
+            // duplicate-latestP guard for this open.
+            Interlocked.Exchange(ref _desktopSwitchOpeningGen, (long)gen);
+            Interlocked.Exchange(ref _dsPreOpenStreamed, 0);
+            // Seed the exact lock-time initial sample once on the input side so the
+            // overlay's DriveResampler has it with zero Reset() needed in
+            // BeginInternal. Mark it streamed so the handoff never re-pushes a
+            // duplicate identical latestP that zeroes velocity slope for one frame.
+            ds.Drive(initialProgress);
+            Interlocked.Exchange(ref _dsPreOpenStreamed, 1);
+            // Fix 2D: hand off to the pre-spawned high-priority dispatch thread so the
+            // hook / HID++ thread never blocks and never waits on a cold pool thread.
+            EnsureDesktopSwitchDispatchThread();
+            lock (_dsDispatchLock)
+            {
+                _dsDispatchOverlay = ds;
+                _dsDispatchGen = gen;
+                _dsDispatchInitialProgress = initialProgress;
+                _dsDispatchTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+                _dsDispatchPending = true;
+            }
+            _dsDispatchWake.Set();
+        }
+
+        private static void EnsureDesktopSwitchDispatchThread()
+        {
+            if (_dsDispatchThread != null) return;
+            lock (_dsDispatchLock)
+            {
+                if (_dsDispatchThread != null) return;
+                _dsDispatchWake = new AutoResetEvent(false);
+                Thread t = new Thread(DesktopSwitchDispatchLoop);
+                t.IsBackground = true;
+                t.Name = "MmfDesktopSwitchDispatch";
+                try { t.Priority = ThreadPriority.Highest; }
+                catch (Exception) { }
+                _dsDispatchThread = t;
+                t.Start();
+            }
+        }
+
+        private static void DesktopSwitchDispatchLoop()
+        {
+            while (true)
+            {
+                _dsDispatchWake.WaitOne();
+                if (_shuttingDown) return;
+                DesktopSwitchOverlay ds;
+                long gen;
+                double initialProgress;
+                long ticks;
+                lock (_dsDispatchLock)
+                {
+                    if (!_dsDispatchPending) continue;
+                    _dsDispatchPending = false;
+                    ds = _dsDispatchOverlay;
+                    gen = _dsDispatchGen;
+                    initialProgress = _dsDispatchInitialProgress;
+                    ticks = _dsDispatchTicks;
+                }
+                RunDesktopSwitchDragOpen(ds, gen, initialProgress, ticks);
+            }
+        }
+
+        private static void RunDesktopSwitchDragOpen(DesktopSwitchOverlay ds, long gen, double initialProgress, long startTicks)
+        {
+            if (ds == null) { Interlocked.Exchange(ref _desktopSwitchOpening, 0); return; }
+            try
+            {
+                bool opened = false;
+                try
+                {
+                    opened = ds.BeginDrag(initialProgress);
+                }
+                catch (Exception ex)
+                {
+                    Log("DesktopSwitch BeginDrag failed: " + ex.Message);
+                    opened = false;
+                }
+                long elapsedMs = ((System.Diagnostics.Stopwatch.GetTimestamp() - startTicks) * 1000L) / System.Diagnostics.Stopwatch.Frequency;
+                if (elapsedMs > 100L)
+                {
+                    Log(string.Format("[Perf] DesktopSwitch dispatch->BeginDrag took {0} ms", elapsedMs));
+                }
+                    if (!opened)
+                    {
+                        // P1-3: overlay could not open (e.g. FourFingerSlideEnabled
+                        // == 0 path or STA not ready). Resolve without dropping the
+                        // drag, using the live hold / release snapshot.
+                        bool fireRight = false;
+                        bool doFire = false;
+                        lock (_btnLock)
+                        {
+                            if (_btnDown && _btnDragGen == gen)
+                            {
+                                // Still dragging: hand back to the 60px / release
+                                // threshold fallback (do NOT fire at the 16px open
+                                // trigger) by clearing _vdDragActive, then return.
+                                _vdDragActive = false;
+                            }
+                            else if (_btnLastReleasedVdGen == gen)
+                            {
+                                // Already released: commit only if the release
+                                // snapshot decides a direction.
+                                int dir = DesktopSwitchOverlay.DecideCommitDirection(_btnLastReleasedVdProgress, _btnLastReleasedVdVel);
+                                if (dir != 0)
+                                {
+                                    doFire = true;
+                                    fireRight = dir > 0;
+                                }
+                            }
+                            // Else: a newer drag already superseded this gen -> do nothing.
+                        }
+                        if (doFire)
+                        {
+                            SendWinCtrlArrowAsync(fireRight);
+                        }
+                        return;
+                    }
+
+                    bool stillDragging;
+                    bool sameGen;
+                    double latestP;
+                    double latestV;
+                    lock (_btnLock)
+                    {
+                        sameGen = (_btnDragGen == gen);
+                        stillDragging = sameGen && _btnDown;
+                        if (stillDragging)
+                        {
+                            _btnVdOverlayActive = true;
+                            latestP = _btnVdLastProgress;
+                            latestV = 0.0;
+                        }
+                        else if (_btnLastReleasedVdGen == gen)
+                        {
+                            latestP = _btnLastReleasedVdProgress;
+                            latestV = _btnLastReleasedVdVel;
+                        }
+                        else
+                        {
+                            latestP = 0.0;
+                            latestV = 0.0;
+                        }
+
+                        if (stillDragging)
+                        {
+                            // P1-6: only push latestP if no pre-open sample already
+                            // fed the overlay this gen. Re-pushing an identical
+                            // latestP zeroes the velocity slope for one frame.
+                            if (Thread.VolatileRead(ref _dsPreOpenStreamed) == 0)
+                            {
+                                ds.Drive(latestP);
+                            }
+                        }
+                        else if (sameGen)
+                        {
+                            ds.Drive(latestP);
+                            ds.EndDrag(latestV);
+                        }
+                        else
+                        {
+                            ds.Cancel();
+                        }
+                        // P1-6: clear the opening flag INSIDE _btnLock on handoff so
+                        // a concurrent UpdateDesktopSwitchDragSample cannot observe
+                        // _desktopSwitchOpening == 1 after the overlay has taken
+                        // ownership. The finally below remains an exception net.
+                        Interlocked.Exchange(ref _desktopSwitchOpening, 0);
+                    }
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _desktopSwitchOpening, 0);
+                }
+        }
+
+        // Fix 2D: race-free overlay drive for the horizontal virtual-desktop drag.
+        // progressSigned is RAW signed travel (p>0 reveals the RIGHT desktop); the
+        // overlay applies its own edge resistance so we never pre-apply rubberband.
+        // Verifies liveness AND drives atomically under _btnLock, exactly like
+        // UpdateExposeDragSample (DesktopSwitchOverlay.Drive is lock-free and never
+        // takes _btnLock, so holding it across the call cannot deadlock).
+        private static void UpdateDesktopSwitchDragSample(double progressSigned, long gen)
+        {
+            lock (_btnLock)
+            {
+                if (!_btnDown || _btnDragGen != gen) return;
+                // P2-2: VD release velocity is derived from the RecordVdSampleLocked
+                // ring via GetVdVelocityPxPerSecLocked() in EndButton, so the old
+                // per-sample EMA velocity smoothing here is dead and removed. We
+                // still track signed progress for the overlay Drive and the release
+                // snapshot.
+                _btnVdLastProgress = progressSigned;
+                // Stream signed progress into the overlay while the open is in
+                // flight (_desktopSwitchOpening == 1) OR after the handoff
+                // (_btnVdOverlayActive). Pre-open samples feed the overlay's
+                // lock-free drive resampler so there is no post-open lurch; the
+                // overlay drops them safely until it is ready. The late-release
+                // replay in StartDesktopSwitchAsync (_btnLastReleasedVdGen) still
+                // settles fast flicks that release before BeginDrag returns.
+                if (_desktopSwitch != null && (_btnVdOverlayActive || (Thread.VolatileRead(ref _desktopSwitchOpening) == 1 && Interlocked.Read(ref _desktopSwitchOpeningGen) == (long)gen)))
+                {
+                    _desktopSwitch.Drive(progressSigned);
+                    if (!_btnVdOverlayActive) Interlocked.Exchange(ref _dsPreOpenStreamed, 1);
+                }
             }
         }
 
@@ -3970,6 +4796,12 @@ namespace MmfWinBridge
 
             int msg = wParam.ToInt32();
             bool isInjected = (info.flags & (Win32Input.LLMHF_INJECTED | Win32Input.LLMHF_LOWER_IL_INJECTED)) != 0;
+            // Fix 3: record every real WH_MOUSE_LL move so OnRawMouseMoveForFreeze can
+            // detect UIPI-induced WH_MOUSE_LL silence and fall back to raw-input deltas.
+            if (msg == Win32Input.WM_MOUSEMOVE && !isInjected)
+            {
+                Interlocked.Exchange(ref _lastLlMouseMoveTicks, System.Diagnostics.Stopwatch.GetTimestamp());
+            }
             // Parallels/VMware/RDP pointer integration injects WM_MOUSEMOVE with
             // LLMHF_INJECTED; MmfWinBridge itself never injects WM_MOUSEMOVE. Allow
             // WM_MOUSEMOVE through while a chord button is held (or Smart Zoom /
@@ -4309,6 +5141,15 @@ namespace MmfWinBridge
                     // NEVER activate SmoothPanScroll or any DragAction!
                     if (_btnUsedAsScrollChord || _btnHoldFired)
                         return Win32Input.CallNextHookEx(_hookHandle, nCode, wParam, lParam);
+                    // Fix 3: if we just drove this drag from the raw-input UIPI fallback,
+                    // resync the WH_MOUSE_LL anchor on the recovery sample so the first
+                    // real move does not jump by the whole cursor displacement.
+                    if (_rawPreLockActive)
+                    {
+                        _btnLastX = info.pt.x;
+                        _btnLastY = info.pt.y;
+                        _rawPreLockActive = false;
+                    }
                     rawDx = info.pt.x - _btnLastX;
                     rawDy = info.pt.y - _btnLastY;
                     _btnLastX = info.pt.x;
@@ -4586,7 +5427,7 @@ namespace MmfWinBridge
                 // fails with ERROR_ACCESS_DENIED (5) against elevated Admin windows. Pass wheel events
                 // through natively so elevated windows still scroll instead of becoming a black hole.
                 if (emode == ScrollMode.Ptp && ptpUsable
-                    && !_isCurrentProcessElevated
+                    && !_isProcessElevated
                     && string.Equals(_activePtpBackend, "SyntheticTouchpad", StringComparison.OrdinalIgnoreCase)
                     && IsWindowProcessElevatedAtPoint(info.pt.x, info.pt.y))
                 {
@@ -4701,11 +5542,12 @@ namespace MmfWinBridge
 
             double dxDip = (double)rawDx / dpiScale;
             double dyDip = (double)rawDy / dpiScale;
-            double effDxDip = invertDrag ? -dxDip : dxDip;
             double fourWayDeadzone = FourWayDeadzonePx * dpiScale;
             double exposeFullDrag = ExposeFullDragPx * dpiScale;
             int effTotalDx = invertDrag ? -totalDx : totalDx;
             int effTotalDy = invertDrag ? -totalDy : totalDy;
+            double effDxDip = (invertDrag ? -(double)rawDx : (double)rawDx) / dpiScale;
+            double effTotalDxDip = (double)effTotalDx / dpiScale;
 
             // Signature 4-Way 1:1 Drag: wait for a clean DPI-scaled deadzone to lock axis.
             if (dragAction == RemapAction.FourWayGestures)
@@ -4713,15 +5555,26 @@ namespace MmfWinBridge
                 int axis;
                 bool justLocked = false;
                 bool closingExpose = false;
+                bool ignoreExpose = false;
                 bool vdActive = false;
+                bool vdNativeActive = false;
+                bool vdNativeStarting = false;
                 bool fireVdFallback = false;
                 bool vdFallbackRight = false;
                 long gen = 0;
                 bool exposeIsOpenNow = (_expose != null && _expose.IsOpen);
+                bool needNativeCheck;
+                lock (_btnLock)
+                {
+                    if (!_btnDown) return;
+                    needNativeCheck = (_btnDragAxis == 0 && absDx >= fourWayDeadzone && absDx >= absDy);
+                }
+                bool tryNative = needNativeCheck && CanUseNativeFourFingerDesktopSwitch();
                 lock (_btnLock)
                 {
                     if (!_btnDown) return;
                     axis = _btnDragAxis;
+                    gen = _btnDragGen;
                     if (axis == 0)
                     {
                         if (absDx < fourWayDeadzone && absDy < fourWayDeadzone)
@@ -4747,6 +5600,9 @@ namespace MmfWinBridge
                                     _btnDragLastProgress = 1.0;
                                     _btnDragLastProgressTicks = System.Diagnostics.Stopwatch.GetTimestamp();
                                     _btnDragVel = 0.0;
+                                    // Expose is already open: the overlay owns this
+                                    // closing drag immediately, so flag the handoff.
+                                    _btnExposeOverlayActive = true;
                                 }
                                 else
                                 {
@@ -4758,20 +5614,24 @@ namespace MmfWinBridge
                         else
                         {
                             axis = 1; // 1=Horizontal (Virtual Desktops)
+                            _vdNativeStarting = tryNative;
                         }
                         _btnDragAxis = axis;
                         justLocked = true;
                     }
                     closingExpose = _btnDragClosingExpose;
+                    ignoreExpose = _btnDragIgnoreExpose;
                     if (axis == 1)
                     {
                         _vdTotalDxEff = effTotalDx;
                         RecordVdSampleLocked(effTotalDx);
                         vdActive = _vdDragActive;
+                        vdNativeActive = _vdNativeDragActive;
+                        vdNativeStarting = _vdNativeStarting;
                         long nowVd = System.Diagnostics.Stopwatch.GetTimestamp();
                         bool vdCdOk = (_vdFallbackLastPostTicks == 0)
                             || (((double)(nowVd - _vdFallbackLastPostTicks) / (double)System.Diagnostics.Stopwatch.Frequency) >= VdFallbackCooldownSec);
-                        if (!justLocked && !vdActive && !_vdFallbackFired && vdCdOk
+                        if (!justLocked && !vdActive && !vdNativeActive && !vdNativeStarting && !_vdFallbackFired && vdCdOk
                             && Math.Abs(effTotalDx) >= VdFallbackDragThresholdPx * dpiScale)
                         {
                             _vdFallbackFired = true;
@@ -4785,7 +5645,9 @@ namespace MmfWinBridge
                 if (justLocked)
                 {
                     CancelPendingMultiClick();
-                    if (ShouldFreezeForDrag(c, dragAction)) FreezePointerForDrag(downX, downY);
+                    // Fix 2B: an ignored-direction UP drag while Mission Control is
+                    // already open must leave the cursor free (do not freeze).
+                    if (!ignoreExpose && ShouldFreezeForDrag(c, dragAction)) FreezePointerForDrag(downX, downY);
                 }
 
                 if (axis == 1)
@@ -4804,41 +5666,89 @@ namespace MmfWinBridge
                         {
                             _expose.Dismiss();
                         }
-                        bool began = (_gestures != null && _gestures.BeginVirtualDesktopDrag());
-                        lock (_btnLock) { _vdDragActive = began; }
-                        if (began)
+                        PtpGestureSession gest = _gestures;
+                        if (tryNative && gest != null && gest.BeginVirtualDesktopDrag())
                         {
-                            _gestures.UpdateVirtualDesktopDrag(effTotalDx / dpiScale);
+                            bool stillActive = false;
+                            bool shouldRollback = false;
+                            lock (_btnLock)
+                            {
+                                if (_btnDragGen == gen)
+                                {
+                                    _vdNativeStarting = false;
+                                }
+                                if (_btnDown && _btnDragGen == gen)
+                                {
+                                    _vdNativeDragActive = true;
+                                    _vdDragActive = false;
+                                    _btnVdOverlayActive = false;
+                                    stillActive = true;
+                                }
+                                else
+                                {
+                                    shouldRollback = !_vdNativeDragActive && !_vdNativeStarting;
+                                }
+                            }
+                            if (stillActive)
+                            {
+                                gest.UpdateVirtualDesktopDrag(effTotalDxDip);
+                                Log(string.Format("Drag[4-Way]: native 4-finger PTP started (dx0={0:F1} dip)", effTotalDxDip));
+                            }
+                            else if (shouldRollback)
+                            {
+                                gest.EndVirtualDesktopDrag(true);
+                            }
                         }
                         else
                         {
-                            long nowVd0 = System.Diagnostics.Stopwatch.GetTimestamp();
-                            bool fireInitFb = false;
+                            // Fallback: route the horizontal virtual-desktop drag through
+                            // the shared DesktopSwitchOverlay when native 4-finger PTP is
+                            // ineligible (non-elevated SyntheticTouchpad, FourFingerSlideEnabled
+                            // set to 1=Switch apps or 3=Audio/volume, or == 0 on kernel HID
+                            // backends MmfVhfPtp/usbip-win2; elevated SyntheticTouchpad allows 0).
+                            // p>0 reveals the RIGHT desktop, so drag LEFT (effTotalDx<0) -> p>0 -> Win+Ctrl+Right.
+                            double vdFullDrag = VdOverlayFullDragDip * dpiScale;
+                            double progressSigned = -(double)effTotalDx / vdFullDrag;
+                            bool launchOverlay = false;
                             lock (_btnLock)
                             {
-                                bool cd0 = (_vdFallbackLastPostTicks == 0)
-                                    || (((double)(nowVd0 - _vdFallbackLastPostTicks) / (double)System.Diagnostics.Stopwatch.Frequency) >= VdFallbackCooldownSec);
-                                if (cd0 && Math.Abs(effTotalDx) >= VdFallbackDragThresholdPx * dpiScale)
+                                if (_btnDragGen == gen)
                                 {
-                                    _vdFallbackFired = true;
-                                    _vdFallbackLastPostTicks = nowVd0;
-                                    fireInitFb = true;
+                                    _vdNativeStarting = false;
+                                }
+                                if (_btnDown && _btnDragGen == gen)
+                                {
+                                    _vdNativeDragActive = false;
+                                    _vdDragActive = true;
+                                    _btnVdLastProgress = progressSigned;
+                                    _btnVdOverlayActive = false;
+                                    launchOverlay = true;
                                 }
                             }
-                            if (fireInitFb)
+                            if (launchOverlay)
                             {
-                                SendWinCtrlArrowAsync(effTotalDx > 0);
+                                StartDesktopSwitchAsync(gen, effTotalDx < 0, progressSigned);
                             }
                         }
                     }
-                    else if (vdActive && _gestures != null)
+                    else if (vdNativeActive)
                     {
-                        _gestures.UpdateVirtualDesktopDrag(effDxDip);
+                        PtpGestureSession gest = _gestures;
+                        if (gest != null)
+                        {
+                            gest.UpdateVirtualDesktopDrag(effDxDip);
+                        }
+                    }
+                    else if (vdActive)
+                    {
+                        double vdFullDrag = VdOverlayFullDragDip * dpiScale;
+                        UpdateDesktopSwitchDragSample(-(double)effTotalDx / vdFullDrag, gen);
                     }
                     else if (fireVdFallback)
                     {
-                        Log(string.Format("Drag[4-Way]: VD fallback Win+Ctrl+{0} (dx={1})", vdFallbackRight ? "Right" : "Left", effTotalDx));
-                        SendWinCtrlArrowAsync(vdFallbackRight);
+                        bool goRight = !vdFallbackRight;
+                        Log(string.Format("Drag[4-Way]: VD fallback Win+Ctrl+{0} (dx={1})", goRight ? "Right" : "Left", effTotalDx));
+                        SendWinCtrlArrowAsync(goRight);
                     }
                 }
                 else
@@ -4877,7 +5787,7 @@ namespace MmfWinBridge
                             StartExposeDragAsync(appOnly, darkMode, gen);
                         }
                     }
-                    UpdateExposeDragSample(progress);
+                    UpdateExposeDragSample(progress, gen);
                 }
                 return;
             }
@@ -4886,11 +5796,29 @@ namespace MmfWinBridge
             double dragThreshold = DragThresholdPx * dpiScale;
             bool alreadyTriggered;
             bool closingDirectExpose;
+            bool directIgnoreExpose = false;
             ushort dragCid = 0;
             bool vdDirectActive = false;
+            bool vdDirectNativeActive = false;
+            bool vdDirectNativeStarting = false;
+            long vdDirectGen = 0;
             bool fireDirectVdFallback = false;
             bool directVdFallbackRight = false;
             bool directExposeOpenNow = (_expose != null && _expose.IsOpen);
+            bool tryDirectNative = false;
+            if (dragAction == RemapAction.VirtualDesktopSwipe)
+            {
+                bool needDirectNativeCheck;
+                lock (_btnLock)
+                {
+                    if (!_btnDown) return;
+                    needDirectNativeCheck = (!_btnDragTriggered && ((absDx > dragThreshold) || (absDy > dragThreshold)));
+                }
+                if (needDirectNativeCheck)
+                {
+                    tryDirectNative = CanUseNativeFourFingerDesktopSwitch();
+                }
+            }
             lock (_btnLock)
             {
                 if (!_btnDown) return;
@@ -4904,6 +5832,12 @@ namespace MmfWinBridge
                     _btnDragTriggered = true;
                     _btnDragActionActive = dragAction;
                     CancelHoldTimerLocked();
+                    if (dragAction == RemapAction.VirtualDesktopSwipe)
+                    {
+                        _btnDragGen++;
+                        vdDirectGen = _btnDragGen;
+                        _vdNativeStarting = tryDirectNative;
+                    }
                     if ((dragAction == RemapAction.MissionControl || dragAction == RemapAction.AppExpose) && directExposeOpenNow)
                     {
                         bool naturalCloseDir = _exposeOpenedAsAppOnly ? (effTotalDy < 0) : (effTotalDy > 0);
@@ -4914,6 +5848,9 @@ namespace MmfWinBridge
                             _btnDragLastProgress = 1.0;
                             _btnDragLastProgressTicks = System.Diagnostics.Stopwatch.GetTimestamp();
                             _btnDragVel = 0.0;
+                            // Expose is already open: the overlay owns this closing
+                            // drag immediately, so flag the handoff.
+                            _btnExposeOverlayActive = true;
                         }
                         else
                         {
@@ -4923,15 +5860,19 @@ namespace MmfWinBridge
                     }
                 }
                 closingDirectExpose = _btnDragClosingExpose;
+                directIgnoreExpose = _btnDragIgnoreExpose;
                 if (dragAction == RemapAction.VirtualDesktopSwipe)
                 {
+                    vdDirectGen = _btnDragGen;
                     _vdTotalDxEff = effTotalDx;
                     RecordVdSampleLocked(effTotalDx);
                     vdDirectActive = _vdDragActive;
+                    vdDirectNativeActive = _vdNativeDragActive;
+                    vdDirectNativeStarting = _vdNativeStarting;
                     long nowVdDir = System.Diagnostics.Stopwatch.GetTimestamp();
                     bool dirCdOk = (_vdFallbackLastPostTicks == 0)
                         || (((double)(nowVdDir - _vdFallbackLastPostTicks) / (double)System.Diagnostics.Stopwatch.Frequency) >= VdFallbackCooldownSec);
-                    if (alreadyTriggered && !vdDirectActive && !_vdFallbackFired && dirCdOk
+                    if (alreadyTriggered && !vdDirectActive && !vdDirectNativeActive && !vdDirectNativeStarting && !_vdFallbackFired && dirCdOk
                         && Math.Abs(effTotalDx) >= VdFallbackDragThresholdPx * dpiScale)
                     {
                         _vdFallbackFired = true;
@@ -4945,7 +5886,9 @@ namespace MmfWinBridge
             if (!alreadyTriggered)
             {
                 CancelPendingMultiClick();
-                if (ShouldFreezeForDrag(c, dragAction)) FreezePointerForDrag(downX, downY);
+                // Fix 2B: an ignored-direction drag while Mission Control is already
+                // open must leave the cursor free (do not freeze).
+                if (!directIgnoreExpose && ShouldFreezeForDrag(c, dragAction)) FreezePointerForDrag(downX, downY);
                 if (InputDebugStream.Enabled && dragAction != RemapAction.None)
                 {
                     byte fl = (byte)(InputDebugStream.FlagSwallowed | (dragCid != 0 ? InputDebugStream.FlagDiverted : (byte)0));
@@ -4957,7 +5900,8 @@ namespace MmfWinBridge
             if (dragAction == RemapAction.MissionControl || dragAction == RemapAction.AppExpose)
             {
                 bool ignoreDirectExp;
-                lock (_btnLock) { ignoreDirectExp = _btnDragIgnoreExpose; }
+                long mcGen;
+                lock (_btnLock) { ignoreDirectExp = _btnDragIgnoreExpose; mcGen = _btnDragGen; }
                 if (ignoreDirectExp) return;
                 bool appOnly = (dragAction == RemapAction.AppExpose);
                 double progress;
@@ -4977,57 +5921,103 @@ namespace MmfWinBridge
                     progress = ClampProgress((double)absDy / exposeFullDrag, 0.0, 1.25);
                     if (!alreadyTriggered)
                     {
-                        long gen;
-                        lock (_btnLock) { _btnDragGen++; gen = _btnDragGen; }
+                        lock (_btnLock) { _btnDragGen++; mcGen = _btnDragGen; }
                         Log(string.Format("Drag[{0}]: start btn={1} dx={2} dy={3} dpi={4:F2} inj={5}", dragAction, heldId, totalDx, totalDy, dpiScale, isInjected ? 1 : 0));
-                        StartExposeDragAsync(appOnly, darkMode, gen);
+                        StartExposeDragAsync(appOnly, darkMode, mcGen);
                     }
                 }
-                UpdateExposeDragSample(progress);
+                UpdateExposeDragSample(progress, mcGen);
                 return;
             }
 
             if (dragAction == RemapAction.VirtualDesktopSwipe)
             {
+                double vdFullDrag = VdOverlayFullDragDip * dpiScale;
+                double progressSigned = -(double)effTotalDx / vdFullDrag;
                 if (!alreadyTriggered)
                 {
                     Log(string.Format("Drag[VirtualDesktopSwipe]: start btn={0} dx={1} dy={2} dpi={3:F2} inv={4} inj={5}",
                         heldId, totalDx, totalDy, dpiScale, invertDrag ? 1 : 0, isInjected ? 1 : 0));
-                    bool began = (_gestures != null && _gestures.BeginVirtualDesktopDrag());
-                    lock (_btnLock) { _vdDragActive = began; }
-                    if (began)
+                    PtpGestureSession gest = _gestures;
+                    if (tryDirectNative && gest != null && gest.BeginVirtualDesktopDrag())
                     {
-                        _gestures.UpdateVirtualDesktopDrag(effTotalDx / dpiScale);
+                        bool stillActive = false;
+                        bool shouldRollback = false;
+                        lock (_btnLock)
+                        {
+                            if (_btnDragGen == vdDirectGen)
+                            {
+                                _vdNativeStarting = false;
+                            }
+                            if (_btnDown && _btnDragGen == vdDirectGen)
+                            {
+                                _vdNativeDragActive = true;
+                                _vdDragActive = false;
+                                _btnVdOverlayActive = false;
+                                stillActive = true;
+                            }
+                            else
+                            {
+                                shouldRollback = !_vdNativeDragActive && !_vdNativeStarting;
+                            }
+                        }
+                        if (stillActive)
+                        {
+                            gest.UpdateVirtualDesktopDrag(effTotalDxDip);
+                            Log(string.Format("Drag[VirtualDesktopSwipe]: native 4-finger PTP started (dx0={0:F1} dip)", effTotalDxDip));
+                        }
+                        else if (shouldRollback)
+                        {
+                            gest.EndVirtualDesktopDrag(true);
+                        }
                     }
                     else
                     {
-                        long nowVdInit = System.Diagnostics.Stopwatch.GetTimestamp();
-                        bool fireInitDirFb = false;
+                        // Fallback: route the direct VirtualDesktopSwipe drag through the
+                        // shared DesktopSwitchOverlay when native 4-finger PTP is ineligible
+                        // (non-elevated SyntheticTouchpad, FourFingerSlideEnabled set to
+                        // 1=Switch apps or 3=Audio/volume, or == 0 on kernel HID backends
+                        // MmfVhfPtp/usbip-win2; elevated SyntheticTouchpad allows 0).
+                        // Same sign as FourWay: p>0 reveals RIGHT.
+                        bool launchOverlay = false;
                         lock (_btnLock)
                         {
-                            bool cdInit = (_vdFallbackLastPostTicks == 0)
-                                || (((double)(nowVdInit - _vdFallbackLastPostTicks) / (double)System.Diagnostics.Stopwatch.Frequency) >= VdFallbackCooldownSec);
-                            if (cdInit && Math.Abs(effTotalDx) >= VdFallbackDragThresholdPx * dpiScale)
+                            if (_btnDragGen == vdDirectGen)
                             {
-                                _vdFallbackFired = true;
-                                _vdFallbackLastPostTicks = nowVdInit;
-                                fireInitDirFb = true;
+                                _vdNativeStarting = false;
+                            }
+                            if (_btnDown && _btnDragGen == vdDirectGen)
+                            {
+                                _vdNativeDragActive = false;
+                                _vdDragActive = true;
+                                _btnVdLastProgress = progressSigned;
+                                _btnVdOverlayActive = false;
+                                launchOverlay = true;
                             }
                         }
-                        if (fireInitDirFb)
+                        if (launchOverlay)
                         {
-                            SendWinCtrlArrowAsync(effTotalDx > 0);
+                            StartDesktopSwitchAsync(vdDirectGen, effTotalDx < 0, progressSigned);
                         }
                     }
                 }
-                else if (vdDirectActive && _gestures != null)
+                else if (vdDirectNativeActive)
                 {
-                    _gestures.UpdateVirtualDesktopDrag(effDxDip);
+                    PtpGestureSession gest = _gestures;
+                    if (gest != null)
+                    {
+                        gest.UpdateVirtualDesktopDrag(effDxDip);
+                    }
+                }
+                else if (vdDirectActive)
+                {
+                    UpdateDesktopSwitchDragSample(progressSigned, vdDirectGen);
                 }
                 else if (fireDirectVdFallback)
                 {
-                    Log(string.Format("Drag[VirtualDesktopSwipe]: VD fallback Win+Ctrl+{0} (dx={1})", directVdFallbackRight ? "Right" : "Left", effTotalDx));
-                    SendWinCtrlArrowAsync(directVdFallbackRight);
+                    bool goRight = !directVdFallbackRight;
+                    Log(string.Format("Drag[VirtualDesktopSwipe]: VD fallback Win+Ctrl+{0} (dx={1})", goRight ? "Right" : "Left", effTotalDx));
+                    SendWinCtrlArrowAsync(goRight);
                 }
                 return;
             }
@@ -5605,6 +6595,11 @@ namespace MmfWinBridge
             bool ignoreExpose;
             double vdVelPx;
             bool vdDragActive;
+            bool vdNativeActive;
+            bool vdNativeStarting;
+            bool vdOverlayActive;
+            double vdProgressSigned;
+            double vdVelSigned;
             bool vdFallbackFired;
             int vdTotalDxEff;
             bool pinchDragActive;
@@ -5650,7 +6645,16 @@ namespace MmfWinBridge
                     endVel = 0.0;
                 }
                 vdVelPx = GetVdVelocityPxPerSecLocked();
+                vdNativeActive = _vdNativeDragActive;
+                vdNativeStarting = _vdNativeStarting;
                 vdDragActive = _vdDragActive;
+                vdOverlayActive = _btnVdOverlayActive;
+                vdProgressSigned = _btnVdLastProgress;
+                dpiScale = _btnDpiScale > 0.0 ? _btnDpiScale : 1.0;
+                // velSigned in progress/sec: vdVelPx is d(effTotalDx)/dt in px/s, so
+                // divide by DPI for DIP/s then by the 200 DIP full-drag unit, with the
+                // same sign flip the progress mapping uses (-effTotalDx).
+                vdVelSigned = -(vdVelPx / dpiScale) / VdOverlayFullDragDip;
                 vdFallbackFired = _vdFallbackFired;
                 vdTotalDxEff = _vdTotalDxEff;
                 pinchDragActive = _pinchDragActive;
@@ -5662,7 +6666,6 @@ namespace MmfWinBridge
                 ncOpenSnap = _ncIsOpen;
                 ncLastMoveTicks = _ncLastMoveTicks;
                 middleDragDownSent = _middleDragDownSent;
-                dpiScale = _btnDpiScale > 0.0 ? _btnDpiScale : 1.0;
                 panMode = _panMode;
                 panSpeed = _panSpeed;
                 panDisableAll = _panDisableAll;
@@ -5670,6 +6673,36 @@ namespace MmfWinBridge
                 _btnLastReleasedProgress = lastProgress;
                 _btnLastReleasedVel = endVel;
                 _btnLastReleasedClosingExpose = closingExpose;
+                // Fix 2D: record the VD release snapshot and end the overlay drag
+                // atomically under _btnLock (DesktopSwitchOverlay.EndDrag is
+                // non-blocking: Interlocked read + PostToUi, never takes _btnLock),
+                // so no in-flight UpdateDesktopSwitchDragSample can Drive() after
+                // release. If the overlay is still opening, the async replay in
+                // StartDesktopSwitchAsync ends it using these released-VD fields.
+                if (!vdNativeActive && !vdNativeStarting)
+                {
+                    _btnLastReleasedVdGen = _btnDragGen;
+                    _btnLastReleasedVdProgress = vdProgressSigned;
+                    _btnLastReleasedVdVel = vdVelSigned;
+                }
+                if (!vdNativeActive && !vdNativeStarting && vdOverlayActive && _desktopSwitch != null && _desktopSwitch.IsOpen)
+                {
+                    _desktopSwitch.EndDrag(vdVelSigned);
+                }
+                // P0-3: end the Expose overlay drag atomically under _btnLock (same
+                // rationale as the VD EndDrag above: ExposeOverlay.EndDrag is
+                // non-blocking and never takes _btnLock, so no in-flight
+                // UpdateExposeDragSample can Drive() after release). Gated on the
+                // handoff flag so the StartExposeDragAsync replay owns the end when
+                // the button released before BeginDrag finished (overlay not yet live).
+                bool isExposeDrag = activeDrag == RemapAction.MissionControl
+                    || activeDrag == RemapAction.AppExpose
+                    || (activeDrag == RemapAction.FourWayGestures && (activeAxis == 2 || activeAxis == 3));
+                bool exposeOverlayActive = _btnExposeOverlayActive;
+                if (isExposeDrag && !ignoreExpose && exposeOverlayActive && _expose != null && _expose.IsOpen)
+                {
+                    _expose.EndDrag(endVel, closingExpose);
+                }
                 FinishButtonLocked();
             }
 
@@ -5682,27 +6715,39 @@ namespace MmfWinBridge
                 || activeDrag == RemapAction.AppExpose
                 || (activeDrag == RemapAction.FourWayGestures && (activeAxis == 2 || activeAxis == 3)))
             {
-                Log(string.Format("Drag[{0}]: end btn={1} axis={2} prog={3:F2} vel={4:F2} closing={5} exposeOpen={6}",
-                    activeDrag, buttonId, activeAxis, lastProgress, endVel, closingExpose, _expose != null && _expose.IsOpen));
-                if (!ignoreExpose && _expose != null && _expose.IsOpen)
-                {
-                    _expose.EndDrag(endVel, closingExpose);
-                }
+                // P0-3: _expose.EndDrag now fires inside lock (_btnLock) above (gated
+                // on the _btnExposeOverlayActive handoff flag). This block is now a
+                // diagnostic-only tail; the overlay is already ended or the async
+                // StartExposeDragAsync replay owns the end.
+                Log(string.Format("Drag[{0}]: end btn={1} axis={2} prog={3:F2} vel={4:F2} closing={5} exposeOpen={6} ignored={7}",
+                    activeDrag, buttonId, activeAxis, lastProgress, endVel, closingExpose, _expose != null && _expose.IsOpen, ignoreExpose));
             }
             else if (activeDrag == RemapAction.VirtualDesktopSwipe
                 || (activeDrag == RemapAction.FourWayGestures && activeAxis == 1))
             {
                 double vdVelDip = vdVelPx / dpiScale;
-                if (vdDragActive)
+                if (vdNativeActive)
                 {
-                    // P1-8 fix: normalize flick velocity by DPI scale so 200% displays
-                    // match 100% displays on the 350 DIP/s flick threshold.
-                    Log(string.Format("Drag[{0}]: end btn={1} axis={2} velDip={3:F1}dip/s (dpi={4:F2})",
-                        activeDrag, buttonId, activeAxis, vdVelDip, dpiScale));
-                    if (_gestures != null)
+                    PtpGestureSession gest = _gestures;
+                    if (gest != null)
                     {
-                        _gestures.EndVirtualDesktopDrag(false, vdVelDip);
+                        gest.EndVirtualDesktopDrag(false, vdVelDip);
                     }
+                    Log(string.Format("Drag[VD]: native 4-finger PTP release (velDip={0:F1}dip/s dx={1} dpi={2:F2})", vdVelDip, vdTotalDxEff, dpiScale));
+                }
+                else if (vdDragActive)
+                {
+                    // Fix 2D: the DesktopSwitchOverlay owns the commit/cancel decision
+                    // and is the sole emitter of "settle COMMIT/CANCEL" (from
+                    // DesktopSwitchOverlay.Session.Settle). The bridge only records a
+                    // neutral diagnostic of the end-of-drag state here.
+                    // P1-8 fix: velDip is DPI-normalized so 200% displays match 100%.
+                    Log(string.Format("Drag[{0}]: end btn={1} axis={2} prog={3:F2} velDip={4:F1}dip/s (dpi={5:F2})", activeDrag, buttonId, activeAxis, vdProgressSigned, vdVelDip, dpiScale));
+                }
+                else if (vdNativeStarting)
+                {
+                    Log(string.Format("Drag[{0}]: released while native 4-finger PTP starting (dx={1} dpi={2:F2})",
+                        activeDrag, vdTotalDxEff, dpiScale));
                 }
                 else if (!vdFallbackFired)
                 {
@@ -5724,7 +6769,7 @@ namespace MmfWinBridge
                     }
                     if (fireRelFb)
                     {
-                        bool goRight = isVdFlick ? (vdVelDip > 0.0) : (vdTotalDxEff > 0);
+                        bool goRight = isVdFlick ? (vdVelDip < 0.0) : (vdTotalDxEff < 0);
                         Log(string.Format("Drag[{0}]: release VD fallback Win+Ctrl+{1} (dx={2} velDip={3:F1})",
                             activeDrag, goRight ? "Right" : "Left", vdTotalDxEff, vdVelDip));
                         SendWinCtrlArrowAsync(goRight);
@@ -6279,7 +7324,7 @@ namespace MmfWinBridge
                 Log("TestExpose: starting Mission Control Expose overlay (darkMode=true)...");
                 using (ExposeOverlay exp = new ExposeOverlay(Log, "WinMouseFix"))
                 {
-                    exp.SmoothOpenSlewClamp = true;
+                    exp.SmoothOpenSlewClamp = false;
                     exp.Toggle(false, true);
                     Thread.Sleep(3000);
                     Log(string.Format("TestExpose: IsOpen={0} (holding complete, dismissing)", exp.IsOpen));
@@ -6341,6 +7386,13 @@ namespace MmfWinBridge
                     delegate(int timeoutMs) { if (_scroll != null) _scroll.PreemptAndWaitIdle(timeoutMs); },
                     delegate { if (_scroll != null) _scroll.ClearPreempt(); });
             }
+            DetectProcessPrivilegeState();
+            Log(string.Format("Native 4-finger VD swipe: {0} (elevated={1} uiAccess={2} backend={3} mode={4})",
+                CanUseNativeFourFingerDesktopSwitch() ? "ENABLED" : "FALLBACK-OVERLAY",
+                _isProcessElevated,
+                _isProcessUiAccess,
+                _activePtpBackend,
+                MmfConfig.NormalizeDesktopSwitchMode(_config != null ? _config.DesktopSwitchMode : null)));
             if (run || scrollSim || physicsTest)
             {
                 ScrollDebugLog.Init(_activePtpBackend);
@@ -6361,7 +7413,13 @@ namespace MmfWinBridge
 
             // Instantiate Stage 2 overlays and hardware/media controllers.
             _expose = new ExposeOverlay(Log, "WinMouseFix");
-            _expose.SmoothOpenSlewClamp = true;
+            // Drag-driven Mission Control is a 1:1 finger scrub, not a discrete
+            // button/wheel trigger, so the per-frame maxProgStep clamp + ~22 ms
+            // integration lag that SmoothOpenSlewClamp adds only hurts here. Keep
+            // it false for the live bridge so drags track 1:1 (see ExposeOverlay
+            // doc comment); discrete Toggle() test paths may still opt in locally.
+            _expose.SmoothOpenSlewClamp = false;
+            _desktopSwitch = new DesktopSwitchOverlay(Log, "WinMouseFix");
             _audio = new AudioController();
             _audioSwitcher = new AudioDeviceSwitcher();
             _brightness = new BrightnessController();
@@ -6689,6 +7747,19 @@ namespace MmfWinBridge
                     {
                         LogitechHidppRuntime logi = _logitech;
                         if (logi != null) logi.NotifyLogitechMouseActivity();
+                        // Fix 1: on Logitech DJ_PAIRING connect / auto-wake after a long
+                        // idle (>5 min overnight sleep), prewarm the Expose backdrop so
+                        // the working set is faulted back in BEFORE the user swipes.
+                        long nowWake = System.Diagnostics.Stopwatch.GetTimestamp();
+                        long sinceWake = nowWake - Interlocked.Read(ref _lastWakeTicks);
+                        Interlocked.Exchange(ref _lastWakeTicks, nowWake);
+                        if (sinceWake > System.Diagnostics.Stopwatch.Frequency * 300L)
+                        {
+                            try { if (_expose != null && !_expose.IsOpen) _expose.Prewarm(); }
+                            catch (Exception) { }
+                            try { if (_desktopSwitch != null && !_desktopSwitch.IsOpen) _desktopSwitch.Prewarm(); }
+                            catch (Exception) { }
+                        }
                     },
                     delegate
                     {
@@ -6715,17 +7786,57 @@ namespace MmfWinBridge
                     delegate { return _pointerFreeze != null && _pointerFreeze.IsFrozen; },
                     OnEscapeCancelDrag);
                 _rawInput.SetRawWheelCallback(OnRawWheelPacket);
-                if (!_rawInput.Start())
-                {
-                    Log("RawInputListener failed to start (continuing with WH_MOUSE_LL only).");
-                    _rawInput.Dispose();
-                    _rawInput = null;
-                }
+                // Seed the activity/silence timestamps BEFORE raw input starts so the
+                // very first WM_INPUT packet compares against a valid baseline (never a
+                // zero tick that would spuriously trip the long-idle prewarm or the
+                // UIPI pre-lock silence window).
+                Interlocked.Exchange(ref _lastLlMouseMoveTicks, System.Diagnostics.Stopwatch.GetTimestamp());
+                Interlocked.Exchange(ref _lastWakeTicks, System.Diagnostics.Stopwatch.GetTimestamp());
+
+                // Fix 1: raise process priority + opt out of EcoQoS right before the
+                // hook and overlays start, and pre-spawn the high-priority Expose
+                // dispatch thread so the first swipe never waits on a cold pool thread.
+                ApplyHighPerformanceProcessPriority();
+                EnsureExposeDispatchThread();
+                EnsureDesktopSwitchDispatchThread();
 
                 _hookProc = HookCallback;
-                _hookHandle = Win32Input.SetWindowsHookEx(Win32Input.WH_MOUSE_LL, _hookProc, Win32Input.GetModuleHandle(null), 0);
-                Log(string.Format("WH_MOUSE_LL installed handle=0x{0:X}", _hookHandle.ToInt64()));
-                if (_hookHandle == IntPtr.Zero)
+
+                // The tray build runs a WinForms pump on the main thread, so route
+                // WH_MOUSE_LL + RawInputListener through a dedicated Highest-priority
+                // input thread (headless keeps them on this thread's GetMessage loop).
+                bool useInputPumpThread = !headless;
+                if (useInputPumpThread)
+                {
+                    if (!StartInputPumpThread())
+                    {
+                        // Do NOT dispose _rawInput here: the input pump thread owns
+                        // and disposes it (and _hookHandle) on its own thread in
+                        // InputPumpThreadProc's finally. StartInputPumpThread has
+                        // already joined that thread on the failure path.
+                        DisposeStage2Controllers();
+                        if (_smoothWheel != null) _smoothWheel.Dispose();
+                        _mediaFlywheel.Dispose();
+                        _rzInertia.Dispose();
+                        _ncInertia.Dispose();
+                        _inertia.Dispose();
+                        if (_scroll != null) _scroll.Dispose();
+                        if (_ptp != null) { _ptp.Dispose(); _ptp = null; }
+                        return 1;
+                    }
+                }
+                else
+                {
+                    if (!_rawInput.Start())
+                    {
+                        Log("RawInputListener failed to start (continuing with WH_MOUSE_LL only).");
+                        _rawInput.Dispose();
+                        _rawInput = null;
+                    }
+                    _hookHandle = Win32Input.SetWindowsHookEx(Win32Input.WH_MOUSE_LL, _hookProc, Win32Input.GetModuleHandle(null), 0);
+                    Log(string.Format("WH_MOUSE_LL installed handle=0x{0:X}", _hookHandle.ToInt64()));
+                }
+                if (_hookHandle == IntPtr.Zero && !useInputPumpThread)
                 {
                     if (_rawInput != null) { _rawInput.Dispose(); _rawInput = null; }
                     DisposeStage2Controllers();
@@ -6784,14 +7895,19 @@ namespace MmfWinBridge
                     // rendering defaults were already set at the top of Main,
                     // before any IWin32Window (Raw Input HWND) was created.
                     InitShippingServices();
-                    _tray = new MmfTrayApp(_config, BuildStatusText, delegate { Application.Exit(); },
+                    // P2-3: construct, configure, and Initialize() on a LOCAL ref,
+                    // then publish to _tray only AFTER Initialize() completes, so a
+                    // background _inputPumpThread / _logitech callback can never
+                    // observe a half-initialized _tray with _uiMarshal == null.
+                    MmfTrayApp tray = new MmfTrayApp(_config, BuildStatusText, delegate { Application.Exit(); },
                         BeginCaptureButton, CancelCaptureButton, RescanLogitech,
                         delegate { return _logitech != null ? _logitech.LastScanSummary : ""; });
-                    _tray.ConfigureDebugCallbacks(BuildDebugSnapshot, ReprobeLogitechInPlace);
-                    _tray.ConfigureProfileAndGaming(_profileManager, OnProfileSwitchedHud, delegate { return _gamingModePaused; }, OnToggleMmf);
-                    _tray.ConfigureShippingServices(BuildShippingHostServices());
+                    tray.ConfigureDebugCallbacks(BuildDebugSnapshot, ReprobeLogitechInPlace);
+                    tray.ConfigureProfileAndGaming(_profileManager, OnProfileSwitchedHud, delegate { return _gamingModePaused; }, OnToggleMmf);
+                    tray.ConfigureShippingServices(BuildShippingHostServices());
                     bool openSettingsNow = gui || openSettings; // --gui or --open-settings
-                    _tray.Initialize(openSettingsNow);
+                    tray.Initialize(openSettingsNow);
+                    _tray = tray;
                     Log(string.Format("Tray app initialized (openSettingsNow={0}).", openSettingsNow));
                     // Primary instance: listen for reopen-Settings signals from any
                     // later no-args / --open-settings launch so a second launch just
@@ -6823,10 +7939,40 @@ namespace MmfWinBridge
                 //    _releaseScrollPreempt() runs while _scroll is still alive.
                 // 5) Dispose _smoothWheel, _inertia, and _scroll ONCE each (nulling).
                 _shuttingDown = true;
-                if (_hookHandle != IntPtr.Zero)
+                // Fix 2: wake the Expose dispatch thread so it observes _shuttingDown
+                // and exits its WaitOne loop cleanly (background thread, best-effort join).
+                if (_exposeDispatchWake != null) _exposeDispatchWake.Set();
+                if (_exposeDispatchThread != null) { try { _exposeDispatchThread.Join(500); } catch (Exception) { } }
+                if (_dsDispatchWake != null) _dsDispatchWake.Set();
+                if (_dsDispatchThread != null) { try { _dsDispatchThread.Join(500); } catch (Exception) { } }
+                if (_inputPumpThread != null)
                 {
-                    Win32Input.UnhookWindowsHookEx(_hookHandle);
-                    _hookHandle = IntPtr.Zero;
+                    // The input pump thread owns WH_MOUSE_LL and the RawInputListener
+                    // window: ask it to quit so it unhooks and disposes _rawInput on
+                    // its own thread, then join. A fallback unhook below covers the
+                    // case where the thread failed to exit in time.
+                    if (_inputPumpHookInstalled)
+                    {
+                        // PostThreadMessage can fail transiently if the target queue
+                        // is not yet fully established; retry briefly while alive.
+                        bool posted = Win32Input.PostThreadMessage(_inputPumpTid, Win32Input.WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+                        for (int i = 0; !posted && i < 10 && _inputPumpThread.IsAlive; i++)
+                        {
+                            Thread.Sleep(10);
+                            posted = Win32Input.PostThreadMessage(_inputPumpTid, Win32Input.WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+                        }
+                    }
+                    try { _inputPumpThread.Join(1000); } catch (Exception) { }
+                    _inputPumpThread = null;
+                    if (_inputPumpReady != null) { _inputPumpReady.Close(); _inputPumpReady = null; }
+                }
+                // Fallback unhook only if the pump thread did not clear it on exit.
+                // Atomic exchange so we never race the pump thread's finally on
+                // _hookHandle; _rawInput is owned and disposed solely by that thread.
+                IntPtr pumpFallbackHook = Interlocked.Exchange(ref _hookHandle, IntPtr.Zero);
+                if (pumpFallbackHook != IntPtr.Zero)
+                {
+                    try { Win32Input.UnhookWindowsHookEx(pumpFallbackHook); } catch (Exception) { }
                 }
                 UnfreezePointer();
                 CancelPendingMultiClick();
@@ -6836,7 +7982,11 @@ namespace MmfWinBridge
                 lock (_ptpSwitchLock) { }
                 ShutdownShippingServices();
                 if (_tray != null) { _tray.Dispose(); _tray = null; }
-                if (_rawInput != null) { _rawInput.Dispose(); _rawInput = null; }
+                if (!useInputPumpThread)
+                {
+                    RawInputListener ri = Interlocked.Exchange(ref _rawInput, null);
+                    if (ri != null) { try { ri.Dispose(); } catch (Exception) { } }
+                }
                 if (_logitech != null) { _logitech.Dispose(); _logitech = null; }
             }
 
@@ -6880,6 +8030,7 @@ namespace MmfWinBridge
             if (_pointerFreeze != null) { try { _pointerFreeze.Dispose(); } catch (Exception) { } _pointerFreeze = null; }
             if (_gestures != null) { try { _gestures.Dispose(); } catch (Exception) { } _gestures = null; }
             if (_expose != null) { try { _expose.Dispose(); } catch (Exception) { } _expose = null; }
+            if (_desktopSwitch != null) { try { _desktopSwitch.Dispose(); } catch (Exception) { } _desktopSwitch = null; }
             if (_hud != null) { try { _hud.Dispose(); } catch (Exception) { } _hud = null; }
             if (_smartZoom != null) { try { _smartZoom.Dispose(); } catch (Exception) { } _smartZoom = null; }
             if (_brightness != null) { try { _brightness.Dispose(); } catch (Exception) { } _brightness = null; }
@@ -7872,6 +9023,11 @@ namespace MmfWinBridge
 
                 Log(string.Format("[PTP] Hot-switched backend: {0} -> {1} (requested={2})",
                     oldActive, newActive, req));
+                Log(string.Format("Native 4-finger VD swipe: {0} (elevated={1} uiAccess={2} backend={3})",
+                    CanUseNativeFourFingerDesktopSwitch() ? "ENABLED" : "FALLBACK-OVERLAY",
+                    _isProcessElevated,
+                    _isProcessUiAccess,
+                    newActive));
                 ScrollDebugLog.LogBackendSwitch(req, newActive);
                 if (!string.IsNullOrEmpty(newNote))
                 {

@@ -161,6 +161,9 @@ namespace MmfQaSuite
         private bool _webViewReady;
         private string _webViewError = "";
         private string _activeMode = "webview";
+        // WebView2 user-data directory for this run; deleted best-effort on close so
+        // QA runs never accumulate hundreds of leftover MmfQaTarget_WV2_* folders.
+        private string _wv2UserDataDir = "";
 
         // WebView2 JS telemetry
         private double _wvScrollTop;
@@ -284,6 +287,7 @@ namespace MmfQaSuite
 
             Shown += new EventHandler(OnFormShown);
             FormClosing += new FormClosingEventHandler(OnFormClosing);
+            FormClosed += new FormClosedEventHandler(OnFormClosed);
         }
 
         private void OnNativeCanvasPaint(object sender, PaintEventArgs e)
@@ -326,17 +330,101 @@ namespace MmfQaSuite
             StopHttpServer();
         }
 
+        private void OnFormClosed(object sender, FormClosedEventArgs e)
+        {
+            // Best-effort cleanup so repeated QA runs do not leave 300+ WebView2
+            // user-data folders behind. WebView2 holds a lock on this directory until
+            // the control is disposed, so dispose the control FIRST to release the file
+            // locks, then delete the folder. Swallow any in-use failure silently.
+            try
+            {
+                if (_webView != null)
+                {
+                    _webView.Dispose();
+                    _webView = null;
+                }
+            }
+            catch (Exception) { }
+            try
+            {
+                if (!string.IsNullOrEmpty(_wv2UserDataDir) && Directory.Exists(_wv2UserDataDir))
+                {
+                    Directory.Delete(_wv2UserDataDir, true);
+                }
+            }
+            catch (Exception) { }
+        }
+
+        // Pick a WebView2 user-data directory that is guaranteed writable by this user.
+        // GetTempPath() can resolve to the machine SystemTemp or C:\Windows\Temp (for a
+        // SYSTEM / scheduled-task launch), where CreateCoreWebView2Environment fails with
+        // "We couldn't create the data directory"; fall back to LocalApplicationData or a
+        // folder next to the executable so the WebView2 surface always initializes.
+        private string ResolveWritableWv2DataDir()
+        {
+            string folderName = string.Format("MmfQaTarget_WV2_{0}_{1}",
+                _port, System.Diagnostics.Process.GetCurrentProcess().Id);
+
+            string temp = "";
+            try { temp = Path.GetTempPath(); }
+            catch (Exception) { temp = ""; }
+
+            bool tempIsSystem = false;
+            if (!string.IsNullOrEmpty(temp))
+            {
+                string tempLower = temp.ToLowerInvariant();
+                string winDir = "";
+                try { winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows); }
+                catch (Exception) { winDir = ""; }
+                string sysTemp = "";
+                try { sysTemp = Environment.GetEnvironmentVariable("SystemRoot"); }
+                catch (Exception) { sysTemp = ""; }
+                if (!string.IsNullOrEmpty(winDir) && tempLower.StartsWith(winDir.ToLowerInvariant()))
+                {
+                    tempIsSystem = true;
+                }
+                else if (!string.IsNullOrEmpty(sysTemp) && tempLower.StartsWith(sysTemp.ToLowerInvariant()))
+                {
+                    tempIsSystem = true;
+                }
+                else if (tempLower.IndexOf("\\windows\\temp") >= 0)
+                {
+                    tempIsSystem = true;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(temp) && !tempIsSystem)
+            {
+                return Path.Combine(temp, folderName);
+            }
+
+            string local = "";
+            try { local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); }
+            catch (Exception) { local = ""; }
+            if (!string.IsNullOrEmpty(local))
+            {
+                try
+                {
+                    string probe = Path.Combine(local, "MmfQaTarget");
+                    if (!Directory.Exists(probe)) Directory.CreateDirectory(probe);
+                    return Path.Combine(probe, folderName);
+                }
+                catch (Exception) { }
+            }
+
+            return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "qa_wv2_tmp", folderName);
+        }
+
         private async void InitWebViewAsync()
         {
             try
             {
-                string userData = Path.Combine(
-                    Path.GetTempPath(),
-                    string.Format("MmfQaTarget_WV2_{0}_{1}", _port, System.Diagnostics.Process.GetCurrentProcess().Id));
+                string userData = ResolveWritableWv2DataDir();
                 if (!Directory.Exists(userData))
                 {
                     Directory.CreateDirectory(userData);
                 }
+                _wv2UserDataDir = userData;
 
                 CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, userData, null);
                 await _webView.EnsureCoreWebView2Async(env);

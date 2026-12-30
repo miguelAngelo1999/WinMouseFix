@@ -1119,6 +1119,16 @@ kbd {
           <div class="label"><div class="t">Disable Pointer Acceleration</div><div class="d">Use raw linear pointer movement (turns off Windows Enhance Pointer Precision)</div></div>
           <label class="toggle sm"><input type="checkbox" id="togDisableAccel" aria-label="Disable Pointer Acceleration"><span class="track"></span><span class="knob"></span></label>
         </div>
+        <div class="row">
+          <div class="label">
+            <div class="t">Desktop Switch Animation</div>
+            <div class="d">Native Win11 4-finger swipe (default, auto-fallback) or Zero-Gap Overlay (previews cached windows on both desktops)</div>
+          </div>
+          <select class="mod-select" id="selDesktopSwitchMode" aria-label="Desktop Switch Animation">
+            <option value="native">Win11 Native 4-Finger (Default)</option>
+            <option value="overlay">Zero-Gap Overlay (Both Desktops)</option>
+          </select>
+        </div>
       </div>
       <div class="card">
         <h2>Profiles &amp; Backup</h2>
@@ -1410,7 +1420,7 @@ kbd {
   var state = {
     config: {
       enabled: true, startWithWindows: false, darkMode: true,
-      defaultScrollMode: 'Ptp', ptpBackend: 'auto', smoothness: 'High', speed: 'Medium',
+      defaultScrollMode: 'Ptp', ptpBackend: 'auto', desktopSwitchMode: 'native', smoothness: 'High', speed: 'Medium',
       preciseScroll: true, trackpadSimulation: false, momentumArrest: 'DirectionChange',
       fastScrollEnabled: false, speedScale: 1.0, fastScrollBoost: 2.0,
       inertiaStrength: 1.0, invertScroll: false, invertDrag: false,
@@ -1702,6 +1712,7 @@ kbd {
     setSeg($('segTheme'), c.darkMode ? 'dark' : 'light');
     setSeg($('segScrollMode'), c.defaultScrollMode);
     if ($('selPtpBackend')) $('selPtpBackend').value = c.ptpBackend || 'auto';
+    if ($('selDesktopSwitchMode')) $('selDesktopSwitchMode').value = c.desktopSwitchMode || 'native';
     updateBounceVisibility();
     renderButtons(); renderApps(); renderCurves(); renderStatus(); renderCapture(); renderLogiNote(); renderProfiles(); renderRunningApps();
     renderUpdates(); renderDriver(); renderTelemetry();
@@ -3158,6 +3169,12 @@ kbd {
   wireSeg($('segScrollMode'), function(v){ state.config.defaultScrollMode=v; renderDriver(); sendConfig(); });
   $('togStartup').addEventListener('change', function(e){ state.config.startWithWindows=e.target.checked; sendConfig(); });
   $('togDisableAccel').addEventListener('change', function(e){ state.config.disablePointerAccel=e.target.checked; sendConfig(); });
+  if ($('selDesktopSwitchMode')) {
+    $('selDesktopSwitchMode').addEventListener('change', function(e){
+      state.config.desktopSwitchMode = e.target.value || 'native';
+      sendConfig();
+    });
+  }
   $('preset3Btn').addEventListener('click', applyPreset3);
   $('preset5Btn').addEventListener('click', applyPreset5);
 

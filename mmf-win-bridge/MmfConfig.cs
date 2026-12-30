@@ -448,6 +448,7 @@ namespace MmfWinBridge
         public bool Enabled;
         public ScrollMode DefaultScrollMode;
         public string PtpBackend;                // "auto", "synthetic", "usbip", "vhf", "wheel"
+        public string DesktopSwitchMode;         // "native" (Win11 4-finger 1:1 with auto-fallback), "overlay" (zero-gap DWM overlay)
         public bool InvertScroll;
         public double SpeedScale;            // 0.25..4.0 (default 1.0)
         public double FastScrollBoost;       // 1.0..4.0 (default 1.0 multiplier on speedup curve)
@@ -540,7 +541,7 @@ namespace MmfWinBridge
         public const int ModTapThresholdMsMin = 80;
         public const int ModTapThresholdMsMax = 500;
 
-        public const string AppVersion = "1.0.4";
+        public const string AppVersion = "1.0.5";
 
         public const int JsonSchemaVersion = 2;
         public const string JsonFormatId = "MacMouseFix-Windows";
@@ -608,6 +609,7 @@ namespace MmfWinBridge
             ModTapRightClickAction = RemapAction.None;
             ActiveProfileName = "Default";
             PtpBackend = "auto";
+            DesktopSwitchMode = "native";
 
             UpdateChannel = "stable";
             AutoCheckUpdates = true;
@@ -628,6 +630,14 @@ namespace MmfWinBridge
                 return b;
             }
             return "auto";
+        }
+
+        public static string NormalizeDesktopSwitchMode(string mode)
+        {
+            if (string.IsNullOrEmpty(mode)) return "native";
+            string m = mode.Trim().ToLowerInvariant();
+            if (m == "overlay" || m == "native") return m;
+            return "native";
         }
 
         public static string NormalizeUpdateChannel(string channel)
@@ -740,6 +750,7 @@ namespace MmfWinBridge
             c.Enabled = true;
             c.DefaultScrollMode = ScrollMode.Ptp;
             c.PtpBackend = "auto";
+            c.DesktopSwitchMode = "native";
             c.InvertScroll = false;
             c.SpeedScale = 1.0;
             c.FastScrollBoost = 1.0;
@@ -940,6 +951,7 @@ namespace MmfWinBridge
             w.WriteLine("Enabled=" + BoolStr(Enabled));
             w.WriteLine("DefaultScrollMode=" + ((int)DefaultScrollMode).ToString(CultureInfo.InvariantCulture));
             w.WriteLine("PtpBackend=" + NormalizePtpBackend(PtpBackend));
+            w.WriteLine("DesktopSwitchMode=" + NormalizeDesktopSwitchMode(DesktopSwitchMode));
             w.WriteLine("InvertScroll=" + BoolStr(InvertScroll));
             w.WriteLine("SpeedScale=" + DoubleStr(SpeedScale));
             w.WriteLine("FastScrollBoost=" + DoubleStr(FastScrollBoost));
@@ -1608,6 +1620,10 @@ namespace MmfWinBridge
             {
                 c.PtpBackend = NormalizePtpBackend(Unescape(val));
             }
+            else if (string.Equals(key, "DesktopSwitchMode", StringComparison.OrdinalIgnoreCase))
+            {
+                c.DesktopSwitchMode = NormalizeDesktopSwitchMode(Unescape(val));
+            }
             else if (string.Equals(key, "InvertScroll", StringComparison.OrdinalIgnoreCase))
             {
                 c.InvertScroll = ParseBool(val, c.InvertScroll);
@@ -1954,6 +1970,7 @@ namespace MmfWinBridge
             this.Enabled = src.Enabled;
             this.DefaultScrollMode = src.DefaultScrollMode;
             this.PtpBackend = NormalizePtpBackend(src.PtpBackend);
+            this.DesktopSwitchMode = NormalizeDesktopSwitchMode(src.DesktopSwitchMode);
             this.InvertScroll = src.InvertScroll;
             this.SpeedScale = src.SpeedScale;
             this.FastScrollBoost = src.FastScrollBoost;
@@ -2366,6 +2383,7 @@ namespace MmfWinBridge
             d["enabled"] = Enabled;
             d["defaultScrollMode"] = DefaultScrollMode.ToString();
             d["ptpBackend"] = NormalizePtpBackend(PtpBackend);
+            d["desktopSwitchMode"] = NormalizeDesktopSwitchMode(DesktopSwitchMode);
             d["invertScroll"] = InvertScroll;
             d["speedScale"] = SpeedScale;
             d["fastScrollBoost"] = FastScrollBoost;
@@ -2513,6 +2531,7 @@ namespace MmfWinBridge
             c.Enabled = JsonGetBool(d, "enabled", c.Enabled);
             c.DefaultScrollMode = (ScrollMode)JsonGetEnumInt(d, "defaultScrollMode", (int)c.DefaultScrollMode, typeof(ScrollMode), 0, 2);
             c.PtpBackend = NormalizePtpBackend(JsonGetString(d, "ptpBackend", c.PtpBackend));
+            c.DesktopSwitchMode = NormalizeDesktopSwitchMode(JsonGetString(d, "desktopSwitchMode", c.DesktopSwitchMode));
             c.InvertScroll = JsonGetBool(d, "invertScroll", c.InvertScroll);
             c.SpeedScale = ClampDouble(JsonGetDouble(d, "speedScale", c.SpeedScale), SpeedMin, SpeedMax);
             c.FastScrollBoost = ClampDouble(JsonGetDouble(d, "fastScrollBoost", c.FastScrollBoost), BoostMin, BoostMax);
@@ -2750,7 +2769,7 @@ namespace MmfWinBridge
             }
             string[] knownKeys = new string[]
             {
-                "format", "schemaVersion", "enabled", "defaultScrollMode", "ptpBackend", "invertScroll",
+                "format", "schemaVersion", "enabled", "defaultScrollMode", "ptpBackend", "desktopSwitchMode", "invertScroll",
                 "speedScale", "fastScrollBoost", "inertiaStrength", "shiftWheelHorizontal",
                 "smoothness", "speed", "preciseScroll", "trackpadSimulation", "momentumArrest",
                 "fastScrollEnabled", "ctrlWheelZoom", "altWheelPrecise", "darkMode",

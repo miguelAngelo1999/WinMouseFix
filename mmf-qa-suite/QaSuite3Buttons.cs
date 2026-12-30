@@ -12,7 +12,7 @@ namespace MmfQaSuite
 {
     public static class QaSuite3Buttons
     {
-        private const string ExposeWindowTitle = "MmfWinBridge Mission Control";
+        private const string ExposeWindowTitle = "WinMouseFix Mission Control";
 
         public static void Run(
             QaReport report,

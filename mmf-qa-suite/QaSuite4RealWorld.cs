@@ -17,7 +17,7 @@ namespace MmfQaSuite
 {
     public static class QaSuite4RealWorld
     {
-        private const string ExposeWindowTitle = "MmfWinBridge Mission Control";
+        private const string ExposeWindowTitle = "WinMouseFix Mission Control";
 
         public static void Run(
             QaReport report,
@@ -723,7 +723,8 @@ namespace MmfQaSuite
 
                 bool horizLocked = bridge.WaitForLogContains(mHoriz, "Drag[4-Way]: locked HORIZONTAL", 2000);
                 List<string> horizLogs = bridge.ReadLogSince(mHoriz);
-                int commitCount = CountLogMatches(horizLogs, "PtpGestureSession VD release: COMMIT");
+                int commitCount = CountLogMatches(horizLogs, "DesktopSwitchOverlay: settle COMMIT")
+                    + CountLogMatches(horizLogs, "PtpGestureSession VD release: COMMIT");
                 int submitFailCount = CountLogMatches(horizLogs, "PtpGestureSession 4-finger SubmitFrame failed");
 
                 r.Metrics["mcUpOpenStayedClosed"] = upLocked && upOpen && upStayedOpen && closeLog && upClosed;
@@ -835,8 +836,10 @@ namespace MmfQaSuite
                 mouse.ReplayHorizontalDragProfile(VhfMouseClient.BtnMiddle, slowCancel, 0.06 * dpiScale, 8);
                 Thread.Sleep(500);
                 List<string> slowLogs = bridge.ReadLogSince(mSlow);
-                bool slowCancelled = CountLogMatches(slowLogs, "PtpGestureSession VD release: CANCEL") >= 1;
-                bool slowCommitted = CountLogMatches(slowLogs, "PtpGestureSession VD release: COMMIT") >= 1;
+                bool slowCancelled = (CountLogMatches(slowLogs, "DesktopSwitchOverlay: settle CANCEL")
+                    + CountLogMatches(slowLogs, "PtpGestureSession VD release: CANCEL")) >= 1;
+                bool slowCommitted = (CountLogMatches(slowLogs, "DesktopSwitchOverlay: settle COMMIT")
+                    + CountLogMatches(slowLogs, "PtpGestureSession VD release: COMMIT")) >= 1;
                 int slowFail = CountLogMatches(slowLogs, "PtpGestureSession 4-finger SubmitFrame failed");
 
                 // 5b. nc_drag_smooth_ended -> completes cleanly (pair return if COMMIT shifted desktop)
@@ -846,20 +849,27 @@ namespace MmfQaSuite
                 mouse.ReplayHorizontalDragProfile(VhfMouseClient.BtnMiddle, smoothEnded, 0.25 * dpiScale, 8);
                 Thread.Sleep(550);
                 List<string> smoothLogs = bridge.ReadLogSince(mSmooth);
-                bool smoothReleased = CountLogMatches(smoothLogs, "PtpGestureSession VD release:") >= 1;
+                bool smoothReleased = (CountLogMatches(smoothLogs, "DesktopSwitchOverlay: settle ")
+                    + CountLogMatches(smoothLogs, "PtpGestureSession VD release:")) >= 1;
                 int smoothFail = CountLogMatches(smoothLogs, "PtpGestureSession 4-finger SubmitFrame failed");
-                if (CountLogMatches(smoothLogs, "PtpGestureSession VD release: COMMIT dir=+1") >= 1)
-                {
-                    mouse.MoveToScreenPoint(tf.SurfaceCenterX, tf.SurfaceCenterY);
-                    Thread.Sleep(60);
-                    mouse.Drag(VhfMouseClient.BtnMiddle, -240, 0, 14, 12, 25, 15);
-                    Thread.Sleep(450);
-                }
-                else if (CountLogMatches(smoothLogs, "PtpGestureSession VD release: COMMIT dir=-1") >= 1)
+                // P0-4: the two emitters report direction in OPPOSITE sign
+                // conventions. DesktopSwitchOverlay dir=+1 and PtpGestureSession VD
+                // release dir=-1 both mean the SAME physical shift, so the return
+                // swipe must pair them together (and the inverse pair together).
+                if ((CountLogMatches(smoothLogs, "DesktopSwitchOverlay: settle COMMIT dir=+1")
+                    + CountLogMatches(smoothLogs, "PtpGestureSession VD release: COMMIT dir=-1")) >= 1)
                 {
                     mouse.MoveToScreenPoint(tf.SurfaceCenterX, tf.SurfaceCenterY);
                     Thread.Sleep(60);
                     mouse.Drag(VhfMouseClient.BtnMiddle, 240, 0, 14, 12, 25, 15);
+                    Thread.Sleep(450);
+                }
+                else if ((CountLogMatches(smoothLogs, "DesktopSwitchOverlay: settle COMMIT dir=-1")
+                    + CountLogMatches(smoothLogs, "PtpGestureSession VD release: COMMIT dir=+1")) >= 1)
+                {
+                    mouse.MoveToScreenPoint(tf.SurfaceCenterX, tf.SurfaceCenterY);
+                    Thread.Sleep(60);
+                    mouse.Drag(VhfMouseClient.BtnMiddle, -240, 0, 14, 12, 25, 15);
                     Thread.Sleep(450);
                 }
 
@@ -870,20 +880,24 @@ namespace MmfQaSuite
                 mouse.ReplayHorizontalDragProfile(VhfMouseClient.BtnMiddle, reversalEnded, 0.22 * dpiScale, 8);
                 Thread.Sleep(550);
                 List<string> revLogs = bridge.ReadLogSince(mRev);
-                bool revReleased = CountLogMatches(revLogs, "PtpGestureSession VD release:") >= 1;
+                bool revReleased = (CountLogMatches(revLogs, "DesktopSwitchOverlay: settle ")
+                    + CountLogMatches(revLogs, "PtpGestureSession VD release:")) >= 1;
                 int revFail = CountLogMatches(revLogs, "PtpGestureSession 4-finger SubmitFrame failed");
-                if (CountLogMatches(revLogs, "PtpGestureSession VD release: COMMIT dir=+1") >= 1)
-                {
-                    mouse.MoveToScreenPoint(tf.SurfaceCenterX, tf.SurfaceCenterY);
-                    Thread.Sleep(60);
-                    mouse.Drag(VhfMouseClient.BtnMiddle, -240, 0, 14, 12, 25, 15);
-                    Thread.Sleep(450);
-                }
-                else if (CountLogMatches(revLogs, "PtpGestureSession VD release: COMMIT dir=-1") >= 1)
+                // P0-4: same opposite-convention pairing as P5b above.
+                if ((CountLogMatches(revLogs, "DesktopSwitchOverlay: settle COMMIT dir=+1")
+                    + CountLogMatches(revLogs, "PtpGestureSession VD release: COMMIT dir=-1")) >= 1)
                 {
                     mouse.MoveToScreenPoint(tf.SurfaceCenterX, tf.SurfaceCenterY);
                     Thread.Sleep(60);
                     mouse.Drag(VhfMouseClient.BtnMiddle, 240, 0, 14, 12, 25, 15);
+                    Thread.Sleep(450);
+                }
+                else if ((CountLogMatches(revLogs, "DesktopSwitchOverlay: settle COMMIT dir=-1")
+                    + CountLogMatches(revLogs, "PtpGestureSession VD release: COMMIT dir=+1")) >= 1)
+                {
+                    mouse.MoveToScreenPoint(tf.SurfaceCenterX, tf.SurfaceCenterY);
+                    Thread.Sleep(60);
+                    mouse.Drag(VhfMouseClient.BtnMiddle, -240, 0, 14, 12, 25, 15);
                     Thread.Sleep(450);
                 }
 

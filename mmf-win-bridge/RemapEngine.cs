@@ -1209,36 +1209,20 @@ namespace MmfWinBridge
                     SendChord(new ushort[] { VK_LWIN, VK_D });
                     break;
                 case RemapAction.DesktopLeft:
-                    if (CanUsePtpGestures())
-                    {
-                        _gestures.NudgeVirtualDesktop(-1);
-                    }
-                    else
-                    {
-                        SendChord(new ushort[] { VK_LWIN, VK_CONTROL, VK_LEFT });
-                    }
+                    // Part 2: discrete / scroll-chord desktop switching. Tries the instant
+                    // Windows 11 24H2/25H2 COM switch first and falls back to the
+                    // Win+Ctrl+Arrow chord when COM is unsupported, so it works even when
+                    // FourFingerSlideEnabled == 0 (NudgeVirtualDesktop depends on the PTP
+                    // 4-finger path).
+                    DesktopSwitchOverlay.SwitchDesktopDirect(false, _logger);
                     break;
                 case RemapAction.DesktopRight:
-                    if (CanUsePtpGestures())
-                    {
-                        _gestures.NudgeVirtualDesktop(1);
-                    }
-                    else
-                    {
-                        SendChord(new ushort[] { VK_LWIN, VK_CONTROL, VK_RIGHT });
-                    }
+                    DesktopSwitchOverlay.SwitchDesktopDirect(true, _logger);
                     break;
                 case RemapAction.VirtualDesktopSwipe:
                 {
-                    int dir = rawDelta >= 0 ? 1 : -1;
-                    if (CanUsePtpGestures())
-                    {
-                        _gestures.NudgeVirtualDesktop(dir);
-                    }
-                    else
-                    {
-                        SendChord(new ushort[] { VK_LWIN, VK_CONTROL, dir >= 0 ? VK_RIGHT : VK_LEFT });
-                    }
+                    bool toRight = rawDelta >= 0;
+                    DesktopSwitchOverlay.SwitchDesktopDirect(toRight, _logger);
                     break;
                 }
                 case RemapAction.MissionControl:

@@ -199,7 +199,7 @@ namespace MmfQaSuite
 
                 try
                 {
-                    IntPtr exposeHwnd = QaWin32.FindWindow(null, "MmfWinBridge Mission Control");
+                    IntPtr exposeHwnd = QaWin32.FindWindow(null, "WinMouseFix Mission Control");
                     if (exposeHwnd != IntPtr.Zero && QaWin32.IsWindowVisible(exposeHwnd))
                     {
                         QaWin32.TapKey(QaWin32.VK_ESCAPE, false);

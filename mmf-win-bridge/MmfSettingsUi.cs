@@ -4005,6 +4005,7 @@ namespace MmfWinBridge
             d["enabled"] = c.Enabled;
             d["defaultScrollMode"] = c.DefaultScrollMode.ToString();
             d["ptpBackend"] = MmfConfig.NormalizePtpBackend(c.PtpBackend);
+            d["desktopSwitchMode"] = MmfConfig.NormalizeDesktopSwitchMode(c.DesktopSwitchMode);
             d["invertScroll"] = c.InvertScroll;
             d["speedScale"] = c.SpeedScale;
             d["fastScrollBoost"] = c.FastScrollBoost;
@@ -4131,6 +4132,10 @@ namespace MmfWinBridge
             if (d.ContainsKey("ptpBackend"))
             {
                 c.PtpBackend = MmfConfig.NormalizePtpBackend(GetString(d, "ptpBackend", c.PtpBackend));
+            }
+            if (d.ContainsKey("desktopSwitchMode"))
+            {
+                c.DesktopSwitchMode = MmfConfig.NormalizeDesktopSwitchMode(GetString(d, "desktopSwitchMode", c.DesktopSwitchMode));
             }
             c.InvertScroll = GetBool(d, "invertScroll", c.InvertScroll);
             c.SpeedScale = ClampD(GetDouble(d, "speedScale", c.SpeedScale), 0.25, 4.0);
